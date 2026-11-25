@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<!--
+  PENDIENTES_LAB_V1 -- Pendientes por laboratorio, version interactiva (pedido 2026-11-25).
+  Datos: pendientes_web.py sube <token>.json al bucket de Supabase; esta pagina lo lee con ?token=.
+  Publicar en el repo de GitHub Pages junto a index.html (KPIs). La marca PENDIENTES_LAB_V1 es la que
+  busca la automatizacion para saber que la pagina ya esta en linea (si no, sigue mandando el PDF).
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Pendientes de Laboratorio</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+    :root {
+        --azul: #0f4bb4; --azul-claro: #eef4ff; --verde: #15803d; --verde-claro: #ecfdf5;
+        --naranja: #b45309; --naranja-claro: #fffbeb; --rojo: #b91c1c; --rojo-claro: #fef2f2;
+        --teal: #0f766e; --texto: #1e293b; --texto-sec: #64748b; --borde: #e2e8f0; --fondo: #f8fafc; --tarjeta: #fff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fondo); color: var(--texto); font-size: 15px; line-height: 1.45;
+           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+    .contenedor { max-width: 1000px; margin: 0 auto; padding: 18px 16px 48px; }
+    header h1 { font-size: 1.35rem; margin: 0 0 2px; color: var(--azul); }
+    header .sub { color: var(--texto-sec); font-size: .88rem; }
+    .tarjetas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 6px; }
+    .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; text-align: center;
+               cursor: pointer; transition: border-color .15s, box-shadow .15s; font: inherit; color: inherit; }
+    .tarjeta:hover { border-color: #93b4ea; }
+    .tarjeta.activa { border-color: var(--azul); box-shadow: 0 0 0 2px var(--azul-claro); }
+    .tarjeta .valor { font-size: 1.6rem; font-weight: 800; color: var(--azul); line-height: 1.1; }
+    .tarjeta.urg .valor { color: var(--rojo); }
+    .tarjeta .etq { font-size: .7rem; color: var(--texto-sec); text-transform: uppercase; letter-spacing: .03em; }
+    .ayuda { color: var(--texto-sec); font-size: .78rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; color: var(--azul); margin: 26px 0 10px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    h2 small { font-weight: 400; color: var(--texto-sec); font-size: .8rem; }
+    h2.rojo { color: var(--rojo); }
+    .caja { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
+    .barra-filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .buscar { flex: 1 1 220px; position: relative; }
+    .buscar input { width: 100%; padding: 9px 12px 9px 34px; border: 1px solid var(--borde); border-radius: 10px; font: inherit; background: var(--tarjeta); color: var(--texto); }
+    .buscar i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--texto-sec); font-size: .85rem; }
+    select { padding: 9px 10px; border: 1px solid var(--borde); border-radius: 10px; font: inherit; background: var(--tarjeta); color: var(--texto); }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th { background: var(--azul); color: #fff; text-align: left; padding: 8px; font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+    td { padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    tr.urgente td { background: var(--rojo-claro); }
+    td.num { text-align: center; white-space: nowrap; }
+    .cli { color: var(--texto-sec); font-size: .76rem; }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: .72rem; white-space: nowrap; }
+    .p-cal { background: var(--azul); color: #fff; } .p-cert { background: var(--naranja); color: #fff; } .p-urg { background: var(--rojo); color: #fff; margin-left: 4px; }
+    .d-alto { background: var(--rojo-claro); color: var(--rojo); } .d-medio { background: var(--naranja-claro); color: var(--naranja); } .d-bajo { background: var(--verde-claro); color: var(--verde); }
+    .vacio { padding: 22px; text-align: center; color: var(--texto-sec); }
+    .contador { color: var(--texto-sec); font-size: .8rem; margin: 6px 2px 0; }
+    /* Producción */
+    table.prod th { background: var(--teal); }
+    tr.fila-prod { cursor: pointer; }
+    tr.fila-prod:hover td { background: #f0fdfa; }
+    tr.fila-prod td:first-child i { color: var(--teal); width: 14px; transition: transform .15s; }
+    tr.fila-prod.abierta td:first-child i { transform: rotate(90deg); }
+    tr.total td { background: var(--azul-claro); font-weight: 800; }
+    .mini { display: inline-block; width: 80px; height: 6px; background: var(--borde); border-radius: 3px; overflow: hidden; vertical-align: middle; margin-left: 8px; }
+    .mini > span { display: block; height: 100%; background: var(--teal); }
+    tr.det > td { background: #f8fafc; padding: 10px; }
+    .det-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .det-grid > div { min-width: 0; }
+    .caja { overflow-x: auto; }
+    .det-tit { font-weight: 700; font-size: .8rem; margin-bottom: 4px; } .det-tit span { font-weight: 400; color: var(--texto-sec); }
+    .det-grid table th { background: #e2e8f0; color: #334155; }
+    .det-grid table { font-size: .78rem; background: #fff; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+    .estado-vacio { text-align: center; padding: 60px 20px; color: var(--texto-sec); }
+    .spin { width: 32px; height: 32px; border: 4px solid #dce6f0; border-top-color: var(--azul); border-radius: 50%; margin: 0 auto 12px; animation: g .8s linear infinite; }
+    @keyframes g { to { transform: rotate(360deg); } }
+    footer { margin-top: 28px; text-align: center; color: var(--texto-sec); font-size: .75rem; }
+    /* Celular: tablas como tarjetas */
+    @media (max-width: 680px) {
+        .tarjetas { grid-template-columns: repeat(2, 1fr); }
+        table.lista thead { display: none; }
+        table.lista, table.lista tbody, table.lista tr, table.lista td { display: block; width: 100%; }
+        table.lista tr { border-bottom: 1px solid var(--borde); padding: 8px 10px; }
+        table.lista td { border: 0; padding: 2px 0; }
+        table.lista td[data-l]::before { content: attr(data-l) ": "; color: var(--texto-sec); font-size: .75rem; }
+        table.lista td.num { text-align: left; }
+        table.lista td[data-l], table.lista td.num { display: inline-block; width: auto; margin-right: 14px; }
+        .det-grid { grid-template-columns: 1fr; }
+        .mini { width: 44px; }
+        table.prod th, table.prod td { padding: 8px 6px; }
+        tr.det > td { padding: 8px 4px; }
+    }
+</style>
+</head>
+<body>
+<div class="contenedor" id="app">
+    <div class="estado-vacio"><div class="spin"></div>Cargando pendientes...</div>
+</div>
+<script>
+    const SUPABASE_URL = 'https://zrdlvykhircycpxqjlug.supabase.co';
+    const SUPABASE_BUCKET = 'ReportesSeguimientoOperativo';
+    const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    const CAUSAS = { sin_carpeta: 'Carpeta no existe', sin_pdf: 'PDF no encontrado', numero_distinto: 'N° no coincide',
+                     numero_es_ot: 'N° de OT como certificado', otra_carpeta: 'PDF en otra carpeta' };
+    let D = null;
+    const filtro = { estado: 'todos', q: '', orden: 'antiguo' };
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fechaLarga = (iso) => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return `${d} de ${MESES[m - 1]} del ${y}`; };
+    const nivel = (d) => d >= 4 ? 'alto' : d >= 2 ? 'medio' : 'bajo';
+    const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const parseIngreso = (s) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}) (AM|PM))?/.exec(s || ''); if (!m) return 9e15;
+        let h = +(m[4] || 0); if (m[6] === 'PM' && h < 12) h += 12; if (m[6] === 'AM' && h === 12) h = 0; return new Date(+m[3], m[2] - 1, +m[1], h, +(m[5] || 0)).getTime(); };
+
+    function render() {
+        const p = D.pendientes || [];
+        const nCal = p.filter(x => x.estado === 'Por Calibrar').reduce((a, x) => a + x.cant, 0);
+        const nTot = p.reduce((a, x) => a + x.cant, 0);
+        const nUrg = p.filter(x => x.urgente).reduce((a, x) => a + x.cant, 0);
+        const gen = D.generated_at ? new Date(D.generated_at) : null;
+        const genTxt = gen ? `${gen.getDate()} de ${MESES[gen.getMonth()]} del ${gen.getFullYear()}, ${gen.toLocaleTimeString('es-PE', {hour: '2-digit', minute: '2-digit'})}` : '';
+        const card = (k, v, etq, cls = '') => `<button class="tarjeta ${cls} ${filtro.estado === k ? 'activa' : ''}" data-f="${k}" title="Filtrar la lista"><div class="valor">${v}</div><div class="etq">${etq}</div></button>`;
+        document.getElementById('app').innerHTML = `
+            <header><h1>Pendientes de ${esc(D.laboratorio)} — Laboratorio</h1>
+            <div class="sub">Generado el ${esc(genTxt)} · Solo OT con lugar = Laboratorio</div></header>
+            <div class="tarjetas">${card('todos', nTot, 'Total pendientes')}${card('Por Calibrar', nCal, 'Por calibrar')}${card('Por Certificar', nTot - nCal, 'Por certificar')}${card('urgentes', nUrg, 'Urgentes', 'urg')}</div>
+            <p class="ayuda">Toca una tarjeta para filtrar la lista de pendientes.</p>
+            ${D.produccion ? htmlProduccion() : ''}
+            ${D.faltantes ? htmlFaltantes() : ''}
+            <h2 id="pend">Detalle de pendientes</h2>
+            <div class="barra-filtros">
+                <div class="buscar"><i class="fa-solid fa-magnifying-glass"></i><input id="q" type="search" placeholder="Buscar OT, cliente o equipo" value="${esc(filtro.q)}"></div>
+                <select id="orden" aria-label="Ordenar">
+                    <option value="antiguo">Más antiguo primero</option><option value="dias">Más días en cola</option><option value="ot">Por OT</option>
+                </select>
+            </div>
+            <div class="caja" id="lista"></div><div class="contador" id="contador"></div>
+            <footer>Test &amp; Control · Mensaje automatizado del sistema</footer>`;
+        document.getElementById('orden').value = filtro.orden;
+        document.querySelectorAll('.tarjeta').forEach(b => b.onclick = () => {
+            filtro.estado = b.dataset.f; document.querySelectorAll('.tarjeta').forEach(x => x.classList.toggle('activa', x === b));
+            renderLista(); document.getElementById('pend').scrollIntoView({behavior: 'smooth'}); });
+        document.getElementById('q').oninput = (e) => { filtro.q = e.target.value; renderLista(); };
+        document.getElementById('orden').onchange = (e) => { filtro.orden = e.target.value; renderLista(); };
+        document.querySelectorAll('tr.fila-prod').forEach(tr => tr.onclick = () => {
+            const det = tr.nextElementSibling; const abrir = det.hidden; det.hidden = !abrir; tr.classList.toggle('abierta', abrir); });
+        renderLista();
+    }
+
+    function renderLista() {
+        const q = sinTildes(filtro.q).trim();
+        let filas = (D.pendientes || []).filter(x =>
+            (filtro.estado === 'todos' || (filtro.estado === 'urgentes' ? x.urgente : x.estado === filtro.estado)) &&
+            (!q || sinTildes(`${x.ot} ${x.cliente} ${x.equipo}`).includes(q)));
+        if (filtro.orden === 'dias') filas.sort((a, b) => b.dias - a.dias);
+        else if (filtro.orden === 'ot') filas.sort((a, b) => String(a.ot).localeCompare(String(b.ot)));
+        else filas.sort((a, b) => parseIngreso(a.ingreso) - parseIngreso(b.ingreso));
+        const lista = document.getElementById('lista');
+        if (!(D.pendientes || []).length) { lista.innerHTML = '<div class="vacio">✅ No hay equipos pendientes por ahora.</div>'; document.getElementById('contador').textContent = ''; return; }
+        if (!filas.length) { lista.innerHTML = '<div class="vacio">Nada coincide con el filtro.</div>'; document.getElementById('contador').textContent = ''; return; }
+        lista.innerHTML = `<table class="lista"><thead><tr><th>OT</th><th>Cliente</th><th>Equipo</th><th>Cant.</th><th>Ingreso</th><th>En cola</th><th>Estado</th></tr></thead><tbody>${
+            filas.map(x => `<tr class="${x.urgente ? 'urgente' : ''}">
+                <td data-l="OT"><b>${esc(x.ot)}</b></td>
+                <td>${esc(x.cliente)}${x.urgente ? '<span class="pill p-urg">URGENTE</span>' : ''}</td>
+                <td><b>${esc(x.equipo)}</b></td>
+                <td class="num" data-l="Cant.">${x.cant}</td>
+                <td data-l="Ingreso">${esc(x.ingreso)}</td>
+                <td class="num"><span class="pill d-${nivel(x.dias)}">${x.dias} día${x.dias !== 1 ? 's' : ''}</span></td>
+                <td><span class="pill ${x.estado === 'Por Calibrar' ? 'p-cal' : 'p-cert'}">${esc(x.estado)}</span></td></tr>`).join('')
+        }</tbody></table>`;
+        const n = filas.reduce((a, x) => a + x.cant, 0);
+        document.getElementById('contador').textContent = `${n} equipo${n !== 1 ? 's' : ''} en ${filas.length} fila${filas.length !== 1 ? 's' : ''}`;
+    }
+
+    function htmlProduccion() {
+        const filas = D.produccion.map(p => ({ ...p, nCal: p.cal.reduce((a, g) => a + g.cant, 0), nCert: p.cert.reduce((a, g) => a + g.cant, 0) }))
+            .map(p => ({ ...p, total: p.nCal + p.nCert })).sort((a, b) => b.total - a.total || a.persona.localeCompare(b.persona));
+        const tit = `<h2>Producción por metrólogo <small>· ${esc(fechaLarga(D.fecha_produccion))}</small></h2>`;
+        if (!filas.length) return tit + '<div class="caja vacio">No hubo equipos calibrados ni certificados ese día en este laboratorio.</div>';
+        const max = Math.max(...filas.map(f => f.total)) || 1;
+        const tabla = (titulo, grupos) => {
+            const tot = grupos.reduce((a, g) => a + g.cant, 0), ots = new Set(grupos.map(g => g.ot)).size;
+            if (!grupos.length) return `<div><div class="det-tit">${titulo}</div><div class="cli">Sin equipos.</div></div>`;
+            return `<div><div class="det-tit">${titulo} <span>· ${tot} equipo${tot !== 1 ? 's' : ''} en ${ots} OT</span></div><table class="lista"><thead><tr><th>OT / Cliente</th><th>Equipo</th><th>Cant.</th><th>Ajuste</th></tr></thead><tbody>${
+                grupos.map(g => `<tr><td><b>${esc(g.ot)}</b><div class="cli">${esc(g.empresa)}</div></td><td>${esc(g.equipo)}</td><td class="num" data-l="Cant.">${g.cant}</td><td data-l="Ajuste">${
+                    g.ajuste ? `<span class="pill ${g.ajuste === 'Ajustado' ? 'd-bajo' : 'd-medio'}">${esc(g.ajuste)}${g.n_ajuste && g.n_ajuste < g.cant ? ` (${g.n_ajuste}/${g.cant})` : ''}</span>` : '—'}</td></tr>`).join('')
+            }</tbody></table></div>`;
+        };
+        const tc = filas.reduce((a, f) => a + f.nCal, 0), tt = filas.reduce((a, f) => a + f.nCert, 0);
+        return tit + '<p class="ayuda">Toca un metrólogo para ver sus órdenes y equipos.</p><div class="caja"><table class="prod"><thead><tr><th>Metrólogo</th><th>Cal.</th><th>Cert.</th><th>Total</th></tr></thead><tbody>' +
+            filas.map(f => `<tr class="fila-prod"><td><i class="fa-solid fa-chevron-right"></i> <b>${esc(f.persona)}</b></td><td class="num">${f.nCal}</td><td class="num">${f.nCert}</td>
+                <td class="num"><b>${f.total}</b><span class="mini"><span style="width:${Math.max(3, Math.round(f.total * 100 / max))}%"></span></span></td></tr>
+                <tr class="det" hidden><td colspan="4"><div class="det-grid">${tabla('Calibró', f.cal)}${tabla('Certificó', f.cert)}</div></td></tr>`).join('') +
+            `<tr class="total"><td>TOTAL</td><td class="num">${tc}</td><td class="num">${tt}</td><td class="num">${tc + tt}</td></tr></tbody></table></div>`;
+    }
+
+    function htmlFaltantes() {
+        const f = D.faltantes;
+        const tit = `<h2 class="rojo">Certificados con PDF faltante ${D.desde_faltantes ? `<small>· calibrados desde el ${esc(fechaLarga(D.desde_faltantes))}</small>` : ''}</h2>`;
+        if (!f.length) return tit + '<div class="caja vacio">No hay certificados con PDF faltante.</div>';
+        return tit + `<div class="caja"><table class="lista"><thead><tr><th>OT</th><th>Cliente / Equipo</th><th>N° Cert.</th><th>Metrólogo</th><th>F. cal.</th><th>Estado</th></tr></thead><tbody>${
+            f.map(x => `<tr><td data-l="OT"><b>${esc(x.ot)}</b></td><td>${esc(x.cliente)}<div class="cli">${esc(x.equipo)}</div></td><td data-l="N° Cert.">${esc(x.cert)}</td>
+                <td data-l="Metrólogo">${esc(x.metrologo)}</td><td data-l="F. cal.">${esc(x.f_cal)}</td><td><span class="pill ${x.causa === 'sin_carpeta' ? 'd-alto' : 'd-medio'}">${esc(CAUSAS[x.causa] || 'PDF no encontrado')}</span></td></tr>`).join('')
+        }</tbody></table></div>`;
+    }
+
+    async function cargar() {
+        const app = document.getElementById('app');
+        const token = new URLSearchParams(location.search).get('token') || '';
+        if (!/^[A-Za-z0-9_-]{16,100}$/.test(token)) { app.innerHTML = '<div class="estado-vacio">Link inválido o incompleto.</div>'; return; }
+        try {
+            const r = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${encodeURIComponent(token)}.json`, {cache: 'no-store'});
+            if (!r.ok) { app.innerHTML = `<div class="estado-vacio">${r.status === 404 ? 'Este reporte no existe o fue eliminado.' : 'No se pudo cargar el reporte (error de red).'}</div>`; return; }
+            D = await r.json();
+            render();
+        } catch (e) {
+            console.error(e);
+            app.innerHTML = '<div class="estado-vacio">No se pudo cargar el reporte. Revisa tu conexión a internet.</div>';
+        }
+    }
+    cargar();
+</script>
+</body>
+</html>
