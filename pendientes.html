@@ -48,6 +48,8 @@
     tr:last-child td { border-bottom: 0; }
     tr.urgente td { background: var(--rojo-claro); }
     td.num { text-align: center; white-space: nowrap; }
+    td.obs { color: var(--texto-sec); font-size: .78rem; max-width: 260px; overflow-wrap: anywhere; }
+    td.obs .sin-obs { opacity: .5; }
     .cli { color: var(--texto-sec); font-size: .76rem; }
     .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: .72rem; white-space: nowrap; }
     .p-cal { background: var(--azul); color: #fff; } .p-cert { background: var(--naranja); color: #fff; } .p-urg { background: var(--rojo); color: #fff; margin-left: 4px; }
@@ -83,6 +85,8 @@
         table.lista td[data-l]::before { content: attr(data-l) ": "; color: var(--texto-sec); font-size: .75rem; }
         table.lista td.num { text-align: left; }
         table.lista td[data-l], table.lista td.num { display: inline-block; width: auto; margin-right: 14px; }
+        table.lista td.obs { display: block; width: 100%; max-width: none; margin: 2px 0 0; }
+        table.lista td.obs:has(.sin-obs) { display: none; }
         .det-grid { grid-template-columns: 1fr; }
         .mini { width: 44px; }
         table.prod th, table.prod td { padding: 8px 6px; }
@@ -149,14 +153,14 @@
         const q = sinTildes(filtro.q).trim();
         let filas = (D.pendientes || []).filter(x =>
             (filtro.estado === 'todos' || (filtro.estado === 'urgentes' ? x.urgente : x.estado === filtro.estado)) &&
-            (!q || sinTildes(`${x.ot} ${x.cliente} ${x.equipo}`).includes(q)));
+            (!q || sinTildes(`${x.ot} ${x.cliente} ${x.equipo} ${x.obs || ''}`).includes(q)));
         if (filtro.orden === 'dias') filas.sort((a, b) => b.dias - a.dias);
         else if (filtro.orden === 'ot') filas.sort((a, b) => String(a.ot).localeCompare(String(b.ot)));
         else filas.sort((a, b) => parseIngreso(a.ingreso) - parseIngreso(b.ingreso));
         const lista = document.getElementById('lista');
         if (!(D.pendientes || []).length) { lista.innerHTML = '<div class="vacio">✅ No hay equipos pendientes por ahora.</div>'; document.getElementById('contador').textContent = ''; return; }
         if (!filas.length) { lista.innerHTML = '<div class="vacio">Nada coincide con el filtro.</div>'; document.getElementById('contador').textContent = ''; return; }
-        lista.innerHTML = `<table class="lista"><thead><tr><th>OT</th><th>Cliente</th><th>Equipo</th><th>Cant.</th><th>Ingreso</th><th>En cola</th><th>Estado</th></tr></thead><tbody>${
+        lista.innerHTML = `<table class="lista"><thead><tr><th>OT</th><th>Cliente</th><th>Equipo</th><th>Cant.</th><th>Ingreso</th><th>En cola</th><th>Estado</th><th>Observación</th></tr></thead><tbody>${
             filas.map(x => `<tr class="${x.urgente ? 'urgente' : ''}">
                 <td data-l="OT"><b>${esc(x.ot)}</b></td>
                 <td>${esc(x.cliente)}${x.urgente ? '<span class="pill p-urg">URGENTE</span>' : ''}</td>
@@ -164,7 +168,8 @@
                 <td class="num" data-l="Cant.">${x.cant}</td>
                 <td data-l="Ingreso">${esc(x.ingreso)}</td>
                 <td class="num"><span class="pill d-${nivel(x.dias)}">${x.dias} día${x.dias !== 1 ? 's' : ''}</span></td>
-                <td><span class="pill ${x.estado === 'Por Calibrar' ? 'p-cal' : 'p-cert'}">${esc(x.estado)}</span></td></tr>`).join('')
+                <td><span class="pill ${x.estado === 'Por Calibrar' ? 'p-cal' : 'p-cert'}">${esc(x.estado)}</span></td>
+                <td class="obs" data-l="Obs.">${x.obs ? esc(x.obs) : '<span class="sin-obs">—</span>'}</td></tr>`).join('')
         }</tbody></table>`;
         const n = filas.reduce((a, x) => a + x.cant, 0);
         document.getElementById('contador').textContent = `${n} equipo${n !== 1 ? 's' : ''} en ${filas.length} fila${filas.length !== 1 ? 's' : ''}`;

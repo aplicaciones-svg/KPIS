@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<!--
+  PRIORIDADES_V1 -- Reporte de Prioridades al grupo, version interactiva (pedido 2026-11-28, antes era PDF).
+  Datos: server.py (_enviar_reporte_prioridades_grupo -> prioridades_web.py) sube <token>.json al bucket de Supabase;
+  esta pagina lo lee con ?token=. Publicar en el repo de GitHub Pages junto a index.html. La marca PRIORIDADES_V1
+  es la que busca el dashboard para saber que la pagina ya esta en linea (si no, sigue mandando el PDF).
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Prioridades</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+    :root {
+        --p: #15803d; --p-claro: #ecfdf5;
+        --azul: #1d4ed8; --azul-claro: #eff6ff; --naranja: #b45309; --naranja-claro: #fffbeb; --rojo: #b91c1c; --rojo-claro: #fef2f2;
+        --verde: #15803d; --verde-claro: #ecfdf5;
+        --texto: #1e293b; --texto-sec: #64748b; --borde: #e2e8f0; --fondo: #f8fafc; --tarjeta: #fff;
+    }
+    body.rechazo { --p: #b91c1c; --p-claro: #fef2f2; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fondo); color: var(--texto); font-size: 15px; line-height: 1.45;
+           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+    .contenedor { max-width: 1240px; margin: 0 auto; padding: 18px 16px 48px; }
+    header { border-bottom: 3px solid var(--p); padding-bottom: 10px; }
+    header h1 { font-size: 1.35rem; margin: 0 0 2px; color: var(--p); }
+    header .sub { color: var(--texto-sec); font-size: .86rem; }
+    .tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+    .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; text-align: center; }
+    .tarjeta .valor { font-size: 1.5rem; font-weight: 800; color: var(--p); line-height: 1.1; }
+    .tarjeta.rojo { border-color: #fca5a5; background: var(--rojo-claro); cursor: pointer; } .tarjeta.rojo .valor { color: var(--rojo); }
+    .tarjeta .etq { font-size: .7rem; color: var(--texto-sec); text-transform: uppercase; letter-spacing: .03em; }
+    .tabs { display: flex; gap: 6px; margin: 16px 0 8px; border-bottom: 1px solid var(--borde); }
+    .tab { border: 0; background: none; font: inherit; font-weight: 700; color: var(--texto-sec); padding: 8px 12px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+    .tab.activa { color: var(--p); border-bottom-color: var(--p); }
+    .tab .n { font-size: .75rem; background: var(--borde); color: var(--texto); border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
+    .tab.alerta .n { background: var(--rojo); color: #fff; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .chip { border: 1px solid var(--borde); background: var(--tarjeta); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .8rem; cursor: pointer; color: var(--texto); }
+    .chip b { color: var(--p); margin-left: 4px; }
+    .chip.activa { background: var(--p); border-color: var(--p); color: #fff; } .chip.activa b { color: #fff; }
+    .buscar { position: relative; margin-bottom: 12px; }
+    .buscar input { width: 100%; padding: 9px 12px 9px 34px; border: 1px solid var(--borde); border-radius: 10px; font: inherit; background: var(--tarjeta); color: var(--texto); }
+    .buscar i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--texto-sec); font-size: .85rem; }
+    h2.lab { font-size: 1rem; color: var(--p); margin: 18px 0 8px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+    h2.lab small { color: var(--texto-sec); font-weight: 400; font-size: .8rem; }
+    h2.rojo { color: var(--rojo); } h2.azul { color: var(--azul); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+    .sol { background: var(--tarjeta); border: 1px solid var(--borde); border-left: 4px solid var(--p); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .sol.ya { opacity: .6; border-left-color: #94a3b8; }
+    .sol.vencida { border-left-color: var(--rojo); } .sol.encurso { border-left-color: var(--azul); }
+    .fila1 { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+    .ot { font-weight: 800; font-size: 1.05rem; }
+    .ot small { display: block; font-weight: 400; color: var(--texto-sec); font-size: .72rem; }
+    .empresa { font-weight: 600; font-size: .88rem; overflow-wrap: anywhere; }
+    .equipo { font-size: .85rem; } .equipo b { color: var(--p); }
+    .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: .78rem; }
+    .meta div { min-width: 0; overflow-wrap: anywhere; } .meta span { color: var(--texto-sec); display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; }
+    .comp { text-align: right; white-space: nowrap; }
+    .comp b { display: block; font-size: .9rem; }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: .72rem; white-space: nowrap; }
+    .p-rojo { background: var(--rojo-claro); color: var(--rojo); } .p-naranja { background: var(--naranja-claro); color: var(--naranja); }
+    .p-verde { background: var(--verde-claro); color: var(--verde); } .p-azul { background: var(--azul-claro); color: var(--azul); } .p-gris { background: #f1f5f9; color: #475569; }
+    .motivo { font-size: .8rem; color: var(--texto-sec); border-top: 1px dashed var(--borde); padding-top: 6px; }
+    .motivo i { margin-right: 4px; }
+    .impacto { font-size: .8rem; border-radius: 8px; padding: 5px 8px; }
+    .impacto small { display: block; font-weight: 400; color: var(--texto-sec); }
+    .imp-alto { background: var(--rojo-claro); color: var(--rojo); } .imp-medio { background: var(--naranja-claro); color: var(--naranja); } .imp-bajo { background: var(--verde-claro); color: var(--verde); }
+    .tarde { color: var(--rojo); font-weight: 700; }
+    .corta { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .expandible { cursor: pointer; }
+    .sin-imp { font-size: .76rem; color: var(--verde); }
+    .p-lab { background: var(--p-claro); color: var(--p); font-size: .68rem; vertical-align: middle; }
+    .resumen-lista { color: var(--texto-sec); font-size: .8rem; margin: 2px 2px 8px; }
+    .obs-lab { font-size: .8rem; background: var(--naranja-claro); color: #92400e; border-radius: 8px; padding: 5px 8px; }
+    details.leyenda { margin-top: 22px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 14px; font-size: .82rem; color: var(--texto-sec); }
+    details.leyenda summary { cursor: pointer; font-weight: 700; color: var(--texto); }
+    details.leyenda p { margin: 6px 0; }
+    .vacio { padding: 22px; text-align: center; color: var(--texto-sec); background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; }
+    .estado-vacio { text-align: center; padding: 60px 20px; color: var(--texto-sec); }
+    .spin { width: 32px; height: 32px; border: 4px solid #dce6f0; border-top-color: var(--p); border-radius: 50%; margin: 0 auto 12px; animation: g .8s linear infinite; }
+    @keyframes g { to { transform: rotate(360deg); } }
+    footer { margin-top: 28px; text-align: center; color: var(--texto-sec); font-size: .75rem; }
+    @media (max-width: 680px) {
+        .contenedor { padding: 14px 12px 40px; }
+        .tarjetas { grid-template-columns: repeat(3, 1fr); } .tarjeta { padding: 8px 4px; } .tarjeta .valor { font-size: 1.3rem; }
+        .grid { grid-template-columns: 1fr; }
+        .chips { flex-wrap: nowrap; overflow-x: auto; margin-left: -12px; margin-right: -12px; padding: 0 12px 4px; }
+        .chip { flex: 0 0 auto; }
+        .tab { padding: 8px 8px; font-size: .9rem; }
+    }
+</style>
+</head>
+<body>
+<div class="contenedor" id="app">
+    <div class="estado-vacio"><div class="spin"></div>Cargando prioridades...</div>
+</div>
+<script>
+    const SUPABASE_URL = 'https://zrdlvykhircycpxqjlug.supabase.co';
+    const SUPABASE_BUCKET = 'ReportesSeguimientoOperativo';
+    const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+    const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    let D = null;
+    const est = { tab: 'lote', lab: '', q: '' };
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const plural = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
+
+    // Cuenta regresiva en vivo hasta el compromiso (se actualiza cada minuto).
+    function restante(iso) {
+        if (!iso) return null;
+        const min = Math.round((new Date(iso) - new Date()) / 60000);
+        const txt = (m) => { m = Math.abs(m); const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+            return d ? `${d} d ${h} h` : h ? `${h} h ${mm} min` : `${mm} min`; };
+        if (min < 0) return { cls: 'p-rojo', txt: `vencida hace ${txt(min)}` };
+        if (min < 180) return { cls: 'p-naranja', txt: `vence en ${txt(min)}` };
+        return { cls: 'p-verde', txt: `en ${txt(min)}` };
+    }
+    const reloj = (iso) => { const r = restante(iso); return r ? `<span class="pill ${r.cls}" data-iso="${esc(iso)}">${r.txt}</span>` : ''; };
+    function refrescarRelojes() { document.querySelectorAll('[data-iso]').forEach(el => { const r = restante(el.dataset.iso); if (r) { el.className = 'pill ' + r.cls; el.textContent = r.txt; } }); }
+
+    function render() {
+        const rechazo = D.decision === 'rechazado';
+        document.body.classList.toggle('rechazo', rechazo);
+        const gen = D.generated_at ? new Date(D.generated_at) : null;
+        const genTxt = gen ? `${DIAS[gen.getDay()]} ${gen.getDate()} de ${MESES[gen.getMonth()]}, ${gen.toLocaleTimeString('es-PE', {hour: '2-digit', minute: '2-digit'})}` : '';
+        const nSol = D.labs.reduce((a, l) => a + l.filas.length, 0);
+        const ant = D.anteriores || [];
+        const nVenc = ant.filter(a => a.vencida).length;
+        const card = (v, etq, cls = '', attr = '') => `<div class="tarjeta ${cls}" ${attr}><div class="valor">${v}</div><div class="etq">${etq}</div></div>`;
+        document.getElementById('app').innerHTML = `
+            <header><h1><i class="fa-solid fa-bolt"></i> Prioridades ${rechazo ? 'rechazadas' : 'aprobadas'}</h1>
+            <div class="sub">${esc(D.aprobado_por)} ${rechazo ? 'rechazó' : 'aprobó'} este lote · ${esc(genTxt)}</div></header>
+            <div class="tarjetas">${card(D.equipos, D.equipos === 1 ? 'Equipo' : 'Equipos')}${card(nSol, nSol === 1 ? 'Solicitud' : 'Solicitudes')}${card(D.labs.length, D.labs.length === 1 ? 'Laboratorio' : 'Laboratorios')}${
+                nVenc ? card(nVenc, 'Vencidas de antes', 'rojo', 'id="irVenc" title="Ver las vencidas"') : ''}${D.ya_trabajados ? card(D.ya_trabajados, 'Ya calibrado/anulado') : ''}</div>
+            ${rechazo && D.motivo_rechazo ? `<div class="obs-lab"><b>Motivo del rechazo:</b> ${esc(D.motivo_rechazo)}</div>` : ''}
+            <div class="tabs">
+                <button class="tab ${est.tab === 'lote' ? 'activa' : ''}" data-t="lote">Este lote<span class="n">${nSol}</span></button>
+                ${ant.length ? `<button class="tab ${nVenc ? 'alerta' : ''} ${est.tab === 'ant' ? 'activa' : ''}" data-t="ant">De lotes anteriores<span class="n">${ant.length}</span></button>` : ''}
+            </div>
+            <div id="filtros"></div>
+            <div id="cuerpo"></div>
+            <details class="leyenda"><summary><i class="fa-regular fa-circle-question"></i> ¿Qué significa cada dato?</summary>
+                <p><b>Compromiso:</b> fecha y hora en que el cliente espera el equipo; la etiqueta de color cuenta el tiempo que queda (en rojo, ya venció).</p>
+                ${D.con_impacto ? `<p><b>Impacto:</b> órdenes y equipos del mismo laboratorio, ingresados antes, que quedan detrás al atender esta prioridad.</p>
+                <p><b>Plazo normal:</b> cuándo vencía la OT según su ingreso (3 días hábiles; ventas, el siguiente día hábil) y cuánto le quedaba al aprobarse.</p>` : ''}
+                <p><b>En rojo "Pidió/Aprobó":</b> se pidió o aprobó cuando el compromiso ya había pasado.</p>
+                <p><b>Atenuadas:</b> todos sus equipos ya estaban calibrados o anulados al aprobarse; no requieren atención. <b>Faltan X de N:</b> solo una parte está lista.</p>
+            </details>
+            <footer>Test &amp; Control · Reporte automático</footer>`;
+        document.querySelectorAll('.tab').forEach(b => b.onclick = () => { est.tab = b.dataset.t; est.lab = ''; render(); });
+        const iv = document.getElementById('irVenc'); if (iv) iv.onclick = () => { est.tab = 'ant'; render(); };
+        renderFiltros(); renderCuerpo();
+    }
+
+    function renderFiltros() {
+        const f = document.getElementById('filtros');
+        if (est.tab !== 'lote') { f.innerHTML = buscador(); enlazarBuscador(); return; }
+        const chips = D.labs.length > 1 ? `<div class="chips">${[{nombre: '', n: D.equipos}, ...D.labs.map(l => ({nombre: l.nombre, n: l.filas.reduce((a, x) => a + x.cant, 0)}))]
+            .map(c => `<button class="chip ${est.lab === c.nombre ? 'activa' : ''}" data-l="${esc(c.nombre)}">${c.nombre ? esc(c.nombre) : 'Todos'}<b>${c.n}</b></button>`).join('')}</div>` : '';
+        f.innerHTML = chips + buscador();
+        f.querySelectorAll('.chip').forEach(b => b.onclick = () => { est.lab = b.dataset.l; renderFiltros(); renderCuerpo(); });
+        enlazarBuscador();
+    }
+    const buscador = () => `<div class="buscar"><i class="fa-solid fa-magnifying-glass"></i><input id="q" type="search" placeholder="Buscar OT, empresa, equipo o ejecutivo" value="${esc(est.q)}"></div>`;
+    function enlazarBuscador() { const q = document.getElementById('q'); q.oninput = (e) => { est.q = e.target.value; renderCuerpo(); }; }
+    const coincide = (x) => { const q = sinTildes(est.q).trim(); return !q || sinTildes(`${x.ot} ${x.empresa} ${x.equipo} ${x.ejecutiva} ${x.motivo || ''}`).includes(q); };
+
+    // Textos largos (empresa, motivo, observación) en 2 líneas; un toque los muestra completos.
+    function enlazarTextos(raiz) { raiz.querySelectorAll('.corta').forEach(el => { if (el.scrollHeight > el.clientHeight + 2) { el.classList.add('expandible'); el.onclick = () => el.classList.toggle('corta'); } }); }
+
+    function tarjetaLote(x) {
+        const imp = x.impacto;
+        const sinImpacto = imp && /^sin impacto/i.test(imp.texto || '');
+        return `<div class="sol ${x.ya ? 'ya' : ''}">
+            <div class="fila1"><div class="ot">${esc(x.ot)}${x._lab ? ` <span class="pill p-lab">${esc(x._lab)}</span>` : ''}${x.ingreso ? `<small>Ingresó ${esc(x.ingreso)}</small>` : ''}</div>
+                <div class="comp"><b>${esc(x.compromiso || '-')}</b>${x.ya ? '<span class="pill p-gris">✓ listo</span>' : reloj(x.compromiso_iso)}</div></div>
+            <div class="empresa corta" title="${esc(x.empresa)}">${esc(x.empresa)}</div>
+            <div class="equipo"><b>${x.cant}×</b> ${esc(x.equipo)}
+                ${x.faltan ? `<span class="pill p-naranja">Faltan ${x.faltan} de ${x.cant}</span>` : ''}
+                ${x.ya ? `<div class="pill p-gris" style="white-space:normal">✓ ${esc(x.ya)}. No requiere atención.</div>` : ''}</div>
+            <div class="meta">
+                <div><span>Ejecutivo</span>${esc(x.ejecutiva)}</div>
+                <div><span>Solicitó</span>${esc(x.solicito || '-')}${x.pidio || x.aprobo ? `<div class="${x.tarde ? 'tarde' : ''}" style="font-size:.72rem">${x.tarde ? '⚠ ' : ''}${x.pidio ? 'Pidió ' + esc(x.pidio) : ''}${x.aprobo ? ' · Aprobó ' + esc(x.aprobo) : ''}</div>` : ''}</div>
+                ${x.plazo_normal ? `<div><span>Plazo normal</span>${esc(x.plazo_normal)}${x.plazo_restante ? `<div style="font-size:.72rem" class="${x.plazo_restante === 'vencido' ? 'tarde' : ''}">${x.plazo_restante === 'vencido' ? 'Ya estaba vencido' : 'Le quedaban ' + esc(x.plazo_restante)}</div>` : ''}</div>` : ''}
+            </div>
+            ${imp && imp.texto ? (sinImpacto
+                ? `<div class="sin-imp"><i class="fa-solid fa-circle-check"></i> Sin impacto en la cola del laboratorio</div>`
+                : `<div class="impacto imp-${esc(imp.nivel || 'bajo')}"><b>Impacto:</b> ${esc(imp.texto)}${imp.sub ? `<small>${esc(imp.sub)}</small>` : ''}</div>`) : ''}
+            ${x.motivo ? `<div class="motivo corta"><i class="fa-regular fa-comment"></i>${esc(x.motivo)}</div>` : ''}
+        </div>`;
+    }
+
+    function tarjetaAnterior(a) {
+        return `<div class="sol ${a.vencida ? 'vencida' : 'encurso'}">
+            <div class="fila1"><div class="ot">${esc(a.ot)}</div><div class="comp"><b>${esc(a.compromiso)}</b>${reloj(a.compromiso_iso)}</div></div>
+            <div class="empresa corta" title="${esc(a.empresa)}">${esc(a.empresa)}</div>
+            <div class="equipo"><b>${a.cant}×</b> ${esc(a.equipo || '-')}</div>
+            <div class="meta"><div><span>Ejecutivo</span>${esc(a.ejecutiva || '-')}</div><div><span>Solicitada · Aprobada</span>${esc(a.solicitada || '-')} · ${esc(a.aprobada || '-')}</div></div>
+            ${a.sin_verificar ? '<div class="pill p-naranja" style="white-space:normal">Sin verificar en el sistema: confirmar con el laboratorio</div>' : ''}
+            ${a.obs ? `<div class="obs-lab corta">📝 <b>Laboratorio:</b> ${esc(a.obs)}</div>` : ''}
+        </div>`;
+    }
+
+    function renderCuerpo() {
+        const c = document.getElementById('cuerpo');
+        if (est.tab === 'ant') {
+            const ant = (D.anteriores || []).filter(coincide);
+            const venc = ant.filter(a => a.vencida), curso = ant.filter(a => !a.vencida);
+            c.innerHTML = (venc.length ? `<h2 class="lab rojo">⚠️ Compromiso vencido <small>${plural(venc.length, 'solicitud', 'solicitudes')} · ya pasó la hora y siguen sin calibrar/certificar</small></h2><div class="grid">${venc.map(tarjetaAnterior).join('')}</div>` : '')
+                + (curso.length ? `<h2 class="lab azul">⏳ En curso, dentro del plazo <small>${plural(curso.length, 'solicitud', 'solicitudes')}</small></h2><div class="grid">${curso.map(tarjetaAnterior).join('')}</div>` : '')
+                || '<div class="vacio">Nada coincide con la búsqueda.</div>';
+            enlazarTextos(c);
+            return;
+        }
+        // Una sola grilla continua (ordenada por laboratorio) con el laboratorio como etiqueta en cada tarjeta: con
+        // secciones separadas, un laboratorio con 1 solicitud dejaba media pantalla vacía en laptop/PC.
+        const filas = D.labs.filter(l => !est.lab || l.nombre === est.lab)
+            .flatMap(l => l.filas.filter(coincide).map(x => ({...x, _lab: l.nombre})));
+        const eq = filas.reduce((a, x) => a + x.cant, 0);
+        c.innerHTML = filas.length
+            ? `<div class="resumen-lista">${plural(filas.length, 'solicitud', 'solicitudes')} · ${plural(eq, 'equipo')}${est.lab ? ' en ' + esc(est.lab) : ''}</div><div class="grid">${filas.map(tarjetaLote).join('')}</div>`
+            : `<div class="vacio">${D.labs.length ? 'Nada coincide con la búsqueda.' : 'No hay solicitudes en este lote.'}</div>`;
+        enlazarTextos(c);
+    }
+
+    async function cargar() {
+        const app = document.getElementById('app');
+        const token = new URLSearchParams(location.search).get('token') || '';
+        if (!/^[A-Za-z0-9_-]{16,100}$/.test(token)) { app.innerHTML = '<div class="estado-vacio">Link inválido o incompleto.</div>'; return; }
+        try {
+            const r = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${encodeURIComponent(token)}.json`, {cache: 'no-store'});
+            if (!r.ok) { app.innerHTML = `<div class="estado-vacio">${r.status === 404 ? 'Este reporte no existe o fue eliminado.' : 'No se pudo cargar el reporte (error de red).'}</div>`; return; }
+            D = await r.json();
+            render();
+            setInterval(refrescarRelojes, 60000);
+        } catch (e) {
+            console.error(e);
+            app.innerHTML = '<div class="estado-vacio">No se pudo cargar el reporte. Revisa tu conexión a internet.</div>';
+        }
+    }
+    cargar();
+</script>
+</body>
+</html>

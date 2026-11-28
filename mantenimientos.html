@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<!--
+  MANTENIMIENTOS_V1 -- Servicios de mantenimiento pendientes, version interactiva (pedido 2026-11-28).
+  Datos: automatizacion_mantenimientos_whatsapp.py sube <token>.json al bucket de Supabase (reportes_web.py);
+  esta pagina lo lee con ?token=. Publicar en el repo de GitHub Pages junto a index.html. La marca
+  MANTENIMIENTOS_V1 es la que busca la automatizacion para saber que la pagina ya esta en linea (si no, manda el PDF).
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Mantenimientos Pendientes</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+    :root {
+        --azul: #0f4bb4; --azul-claro: #eef4ff; --verde: #15803d; --verde-claro: #ecfdf5;
+        --naranja: #b45309; --naranja-claro: #fffbeb; --rojo: #b91c1c; --rojo-claro: #fef2f2;
+        --texto: #1e293b; --texto-sec: #64748b; --borde: #e2e8f0; --fondo: #f8fafc; --tarjeta: #fff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fondo); color: var(--texto); font-size: 15px; line-height: 1.45;
+           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+    .contenedor { max-width: 1180px; margin: 0 auto; padding: 18px 16px 48px; }
+    header h1 { font-size: 1.35rem; margin: 0 0 2px; color: var(--azul); }
+    header .sub { color: var(--texto-sec); font-size: .86rem; }
+    .tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 6px; }
+    .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; text-align: center;
+               cursor: pointer; transition: border-color .15s, box-shadow .15s; font: inherit; color: inherit; }
+    .tarjeta:hover { border-color: #93b4ea; }
+    .tarjeta.activa { border-color: var(--azul); box-shadow: 0 0 0 2px var(--azul-claro); }
+    .tarjeta .valor { font-size: 1.6rem; font-weight: 800; color: var(--azul); line-height: 1.1; }
+    .tarjeta.rojo .valor { color: var(--rojo); } .tarjeta.naranja .valor { color: var(--naranja); }
+    .tarjeta .etq { font-size: .7rem; color: var(--texto-sec); text-transform: uppercase; letter-spacing: .03em; }
+    .ayuda { color: var(--texto-sec); font-size: .78rem; margin: 0 0 4px; }
+    .seg { display: inline-flex; background: #e9eef5; border-radius: 12px; padding: 3px; margin-top: 12px; max-width: 100%; }
+    .seg button { border: 0; background: none; font: inherit; font-size: .85rem; font-weight: 600; color: var(--texto-sec); padding: 7px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+    .seg button b { font-weight: 800; margin-left: 2px; }
+    .seg button.activa { background: var(--tarjeta); color: var(--azul); box-shadow: 0 1px 3px rgba(15, 23, 42, .15); }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 10px; }
+    .chip { border: 1px solid var(--borde); background: var(--tarjeta); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .8rem; cursor: pointer; color: var(--texto); }
+    .chip b { color: var(--azul); margin-left: 4px; }
+    .chip.activa { background: var(--azul); border-color: var(--azul); color: #fff; } .chip.activa b { color: #fff; }
+    .barra-filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .buscar { flex: 1 1 220px; position: relative; }
+    .buscar input { width: 100%; padding: 9px 12px 9px 34px; border: 1px solid var(--borde); border-radius: 10px; font: inherit; background: var(--tarjeta); color: var(--texto); }
+    .buscar i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--texto-sec); font-size: .85rem; }
+    select { padding: 9px 10px; border: 1px solid var(--borde); border-radius: 10px; font: inherit; background: var(--tarjeta); color: var(--texto); }
+    .caja { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    th { background: var(--azul); color: #fff; text-align: left; padding: 8px; font-size: .68rem; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+    td { padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    tr.atrasado td:first-child { box-shadow: inset 3px 0 0 var(--rojo); }
+    td.num { text-align: center; white-space: nowrap; }
+    .cli { color: var(--texto-sec); font-size: .78rem; }
+    .esp { color: var(--texto-sec); font-size: .76rem; overflow-wrap: anywhere; max-width: 360px; }
+    .esp.corta { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+    .obs { margin-top: 4px; font-size: .76rem; color: var(--naranja); background: var(--naranja-claro); border-radius: 6px; padding: 3px 7px; display: inline-block; }
+    .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: .72rem; white-space: nowrap; }
+    .d-alto { background: var(--rojo-claro); color: var(--rojo); } .d-medio { background: var(--naranja-claro); color: var(--naranja); }
+    .lab { background: var(--azul-claro); color: var(--azul); }
+    .vacio { padding: 22px; text-align: center; color: var(--texto-sec); }
+    .contador { color: var(--texto-sec); font-size: .8rem; margin: 6px 2px 0; }
+    .estado-vacio { text-align: center; padding: 60px 20px; color: var(--texto-sec); }
+    .spin { width: 32px; height: 32px; border: 4px solid #dce6f0; border-top-color: var(--azul); border-radius: 50%; margin: 0 auto 12px; animation: g .8s linear infinite; }
+    @keyframes g { to { transform: rotate(360deg); } }
+    footer { margin-top: 28px; text-align: center; color: var(--texto-sec); font-size: .75rem; }
+    @media (max-width: 680px) {
+        .contenedor { padding: 14px 12px 40px; }
+        .tarjeta { padding: 8px 6px; } .tarjeta .valor { font-size: 1.35rem; }
+        .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px; }
+        .chip { flex: 0 0 auto; }
+        table.lista thead { display: none; }
+        table.lista, table.lista tbody, table.lista tr, table.lista td { display: block; width: 100%; }
+        table.lista tr { border-bottom: 1px solid var(--borde); padding: 10px 12px; }
+        table.lista td { border: 0; padding: 1px 0; }
+        table.lista td.inl { display: inline-block; width: auto; margin-right: 10px; }
+        table.lista td[data-l]::before { content: attr(data-l) ": "; color: var(--texto-sec); font-size: .75rem; }
+        .esp { max-width: none; }
+        tr.atrasado td:first-child { box-shadow: none; } tr.atrasado { box-shadow: inset 3px 0 0 var(--rojo); }
+    }
+</style>
+</head>
+<body>
+<div class="contenedor" id="app">
+    <div class="estado-vacio"><div class="spin"></div>Cargando mantenimientos...</div>
+</div>
+<script>
+    const SUPABASE_URL = 'https://zrdlvykhircycpxqjlug.supabase.co';
+    const SUPABASE_BUCKET = 'ReportesSeguimientoOperativo';
+    const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+    const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    let D = null;
+    const filtro = { lugar: 'Laboratorio', vista: 'todos', lab: '', q: '', orden: 'dias' };
+    // Lugar de la OT (pedido 2026-11-28): abre en Laboratorio, con opción Campo / Todos. Reportes viejos sin 'lugar' muestran todo.
+    const conLugar = () => (D.filas || []).some(x => x.lugar);
+    const base = () => (D.filas || []).filter(x => !conLugar() || filtro.lugar === 'Todos' || x.lugar === filtro.lugar);
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const suma = (arr) => arr.reduce((a, x) => a + (x.cant || 0), 0);
+    const parseF = (s) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(s || ''); return m ? new Date(+m[3], m[2] - 1, +m[1]).getTime() : 9e15; };
+
+    function render() {
+        const f = base();
+        const todas = D.filas || [];
+        const nLugar = (l) => suma(todas.filter(x => l === 'Todos' || x.lugar === l));
+        const seg = conLugar() ? `<div class="seg" role="tablist">${[['Laboratorio', 'fa-flask'], ['Campo', 'fa-truck'], ['Todos', 'fa-layer-group']]
+            .map(([l, ic]) => `<button class="${filtro.lugar === l ? 'activa' : ''}" data-lugar="${l}"><i class="fa-solid ${ic}"></i> ${l} <b>${nLugar(l)}</b></button>`).join('')}</div>` : '';
+        const gen = D.generated_at ? new Date(D.generated_at) : null;
+        const genTxt = gen ? `${DIAS[gen.getDay()]} ${gen.getDate()} de ${MESES[gen.getMonth()]}, ${gen.toLocaleTimeString('es-PE', {hour: '2-digit', minute: '2-digit'})}` : '';
+        const labs = {};
+        f.forEach(x => { const l = x.lab || 'Sin laboratorio'; labs[l] = (labs[l] || 0) + x.cant; });
+        const card = (k, v, etq, cls = '') => `<button class="tarjeta ${cls} ${filtro.vista === k ? 'activa' : ''}" data-v="${k}"><div class="valor">${v}</div><div class="etq">${etq}</div></button>`;
+        document.getElementById('app').innerHTML = `
+            <header><h1><i class="fa-solid fa-screwdriver-wrench"></i> Mantenimientos pendientes</h1>
+            <div class="sub">Actualizado el ${esc(genTxt)}</div></header>
+            ${seg}
+            <div class="tarjetas">${card('todos', suma(f), 'Equipos')}${card('atrasados', suma(f.filter(x => x.atrasado)), 'Atrasados', 'rojo')}${card('obs', suma(f.filter(x => x.obs)), 'Con observación', 'naranja')}</div>
+            <p class="ayuda">Toca una tarjeta o un laboratorio para filtrar.</p>
+            <div class="chips">${['', ...Object.keys(labs).sort()].map(l => `<button class="chip ${filtro.lab === l ? 'activa' : ''}" data-l="${esc(l)}">${l ? esc(l) : 'Todos'}<b>${l ? labs[l] : suma(f)}</b></button>`).join('')}</div>
+            <div class="barra-filtros">
+                <div class="buscar"><i class="fa-solid fa-magnifying-glass"></i><input id="q" type="search" placeholder="Buscar OT, cliente, equipo u observación" value="${esc(filtro.q)}"></div>
+                <select id="orden" aria-label="Ordenar"><option value="dias">Más días en cola</option><option value="antiguo">Ingreso más antiguo</option><option value="ot">Por OT</option></select>
+            </div>
+            <div class="caja" id="lista"></div><div class="contador" id="contador"></div>
+            <footer>Test &amp; Control · Reporte automático</footer>`;
+        document.getElementById('orden').value = filtro.orden;
+        document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { filtro.lugar = b.dataset.lugar; filtro.lab = ''; render(); });
+        document.querySelectorAll('.tarjeta').forEach(b => b.onclick = () => { filtro.vista = b.dataset.v; document.querySelectorAll('.tarjeta').forEach(x => x.classList.toggle('activa', x === b)); renderLista(); });
+        document.querySelectorAll('.chip').forEach(b => b.onclick = () => { filtro.lab = b.dataset.l; document.querySelectorAll('.chip').forEach(x => x.classList.toggle('activa', x === b)); renderLista(); });
+        document.getElementById('q').oninput = (e) => { filtro.q = e.target.value; renderLista(); };
+        document.getElementById('orden').onchange = (e) => { filtro.orden = e.target.value; renderLista(); };
+        renderLista();
+    }
+
+    function renderLista() {
+        const q = sinTildes(filtro.q).trim();
+        let filas = base().filter(x =>
+            (filtro.vista === 'todos' || (filtro.vista === 'atrasados' ? x.atrasado : !!x.obs)) &&
+            (!filtro.lab || (x.lab || 'Sin laboratorio') === filtro.lab) &&
+            (!q || sinTildes(`${x.ot} ${x.cliente} ${x.equipo} ${x.esp} ${x.obs}`).includes(q)));
+        if (filtro.orden === 'antiguo') filas.sort((a, b) => parseF(a.ingreso) - parseF(b.ingreso));
+        else if (filtro.orden === 'ot') filas.sort((a, b) => String(a.ot).localeCompare(String(b.ot)));
+        else filas.sort((a, b) => b.dias - a.dias);
+        const lista = document.getElementById('lista');
+        const cont = document.getElementById('contador');
+        if (!base().length) { lista.innerHTML = `<div class="vacio">✅ No hay servicios de mantenimiento pendientes${conLugar() && filtro.lugar !== 'Todos' ? ' en ' + filtro.lugar.toLowerCase() : ''}.</div>`; cont.textContent = ''; return; }
+        if (!filas.length) { lista.innerHTML = '<div class="vacio">Nada coincide con el filtro.</div>'; cont.textContent = ''; return; }
+        lista.innerHTML = `<table class="lista"><thead><tr><th>OT</th><th>Cliente / Equipo</th><th>Cant.</th><th>Laboratorio</th><th>Ingreso</th><th>En cola</th><th>Especificación</th></tr></thead><tbody>${
+            filas.map(x => `<tr class="${x.atrasado ? 'atrasado' : ''}">
+                <td class="inl"><b>${esc(x.ot)}</b></td>
+                <td><b>${esc(x.equipo)}</b><div class="cli">${esc(x.cliente)}</div>${x.obs ? `<div class="obs"><i class="fa-regular fa-note-sticky"></i> ${esc(x.obs)}</div>` : ''}</td>
+                <td class="num inl" data-l="Cant.">${x.cant}</td>
+                <td class="inl">${x.lab ? `<span class="pill lab">${esc(x.lab)}</span>` : ''}</td>
+                <td class="inl" data-l="Ingreso">${esc(x.ingreso)}</td>
+                <td class="num inl"><span class="pill ${x.atrasado ? 'd-alto' : 'd-medio'}">${x.dias} día${x.dias !== 1 ? 's' : ''}</span></td>
+                <td>${x.esp ? `<div class="esp corta" title="Toca para ver completo">${esc(x.esp)}</div>` : ''}</td></tr>`).join('')
+        }</tbody></table>`;
+        lista.querySelectorAll('.esp.corta').forEach(el => el.onclick = () => el.classList.toggle('corta'));
+        const n = suma(filas);
+        cont.textContent = `${n} equipo${n !== 1 ? 's' : ''} en ${filas.length} fila${filas.length !== 1 ? 's' : ''}`;
+    }
+
+    async function cargar() {
+        const app = document.getElementById('app');
+        const token = new URLSearchParams(location.search).get('token') || '';
+        if (!/^[A-Za-z0-9_-]{16,100}$/.test(token)) { app.innerHTML = '<div class="estado-vacio">Link inválido o incompleto.</div>'; return; }
+        try {
+            const r = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${encodeURIComponent(token)}.json`, {cache: 'no-store'});
+            if (!r.ok) { app.innerHTML = `<div class="estado-vacio">${r.status === 404 ? 'Este reporte no existe o fue eliminado.' : 'No se pudo cargar el reporte (error de red).'}</div>`; return; }
+            D = await r.json();
+            render();
+        } catch (e) {
+            console.error(e);
+            app.innerHTML = '<div class="estado-vacio">No se pudo cargar el reporte. Revisa tu conexión a internet.</div>';
+        }
+    }
+    cargar();
+</script>
+</body>
+</html>

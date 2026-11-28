@@ -30,7 +30,7 @@
         -webkit-text-size-adjust: 100%;
     }
     .contenedor {
-        max-width: 900px;
+        max-width: 1100px;
         margin: 0 auto;
         padding: 20px 16px 48px;
     }
@@ -359,6 +359,24 @@
     a.num-detalle:hover, a.num-detalle:focus-visible { color: #4338ca; background: #eef4ff; outline: none; }
     td a.num-detalle { display: block; text-decoration: none; }
     td a.num-detalle .n { text-decoration: underline; text-decoration-color: #a5b4fc; text-underline-offset: 3px; color: #4338ca; }
+    /* Produccion por metrologo: clic en Cal. / Cert. / Total despliega OT, equipos y ajuste */
+    a.prod-num { color: #4338ca; font-weight: 700; text-decoration: underline; text-decoration-color: #a5b4fc; text-underline-offset: 3px; cursor: pointer; padding: 1px 6px; margin: 0 -6px; border-radius: 4px; }
+    a.prod-num:hover, a.prod-num:focus-visible { background: #eef4ff; outline: none; }
+    a.prod-num.activo { background: #e0e7ff; text-decoration: none; }
+    a.prod-num i { font-size: .55rem; color: #94a3b8; margin-left: 3px; }
+    table.datos tr.prod-det > td { background: #f8fafc !important; padding: 8px 10px 10px; white-space: normal; }
+    table.datos tr.prod-det[hidden] { display: none; }
+    .prod-det-titulo { font-size: .74rem; font-weight: 700; color: var(--texto); margin: 2px 0 6px; }
+    .prod-det-titulo span { font-weight: 400; color: var(--texto-sec); }
+    .prod-det-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+    table.prod-det-tabla { width: 100%; border-collapse: collapse; font-size: .72rem; background: #fff; border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
+    table.prod-det-tabla th { background: #e2e8f0; color: #334155; font-size: .62rem; text-transform: uppercase; text-align: left; padding: 4px 8px; }
+    table.prod-det-tabla td { padding: 4px 8px; border-top: 1px solid var(--borde); white-space: normal; vertical-align: top; }
+    table.prod-det-tabla td.c { text-align: center; font-weight: 700; }
+    table.prod-det-tabla .cli { display: block; font-size: .64rem; color: var(--texto-sec); }
+    .pill-aj { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .62rem; font-weight: 700; white-space: nowrap; background: #fffbeb; color: #b45309; }
+    .pill-aj.hecho { background: #ecfdf5; color: #15803d; }
+    .prod-det-nota { font-size: .66rem; color: var(--texto-sec); margin: 4px 0 0; }
     .detalle-lab-header .total {
         color: #4338ca;
         font-weight: 800;
@@ -439,9 +457,27 @@
         .stat-card .valor { font-size: 1.15rem; }
         .seccion-titulo { font-size: 0.95rem; margin: 26px 0 10px; }
         .summary-cards { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
-        table.datos { min-width: 440px; font-size: 0.74rem; }
-        table.datos th, table.datos td { padding: 6px 8px; }
+        /* (2026-11-28) Las tablas caben en el ancho del celular: antes tenian min-width 440px y se cortaban a la
+           derecha (habia que deslizar sin saberlo). La primera columna (nombres, empresas) puede partirse en 2 lineas. */
+        table.datos { min-width: 0; font-size: 0.74rem; }
+        table.datos th, table.datos td { padding: 6px 6px; }
+        table.datos td { white-space: normal; overflow-wrap: anywhere; }
+        table.datos td:first-child { min-width: 84px; }
+        table.datos .celda-total { white-space: nowrap; }
+        table.datos th { white-space: normal; }
+        /* Secciones plegables en el celular: se toca el titulo para abrir/cerrar */
+        section > .seccion-titulo:first-child { cursor: pointer; }
+        section > .seccion-titulo:first-child::after { content: '\25BE'; margin-left: auto; font-size: .9rem; color: var(--texto-sec); transition: transform .15s; }
+        section.plegada > .seccion-titulo:first-child::after { transform: rotate(-90deg); }
+        section.plegada > :not(.seccion-titulo:first-child) { display: none !important; }
+        section.plegada > .seccion-titulo:first-child { margin-bottom: 0; }
     }
+    .hint-desliza { margin: 0 0 4px; font-size: .7rem; color: var(--texto-sec); text-align: right; }
+    details.det-kpi { margin: 12px 0 4px; }
+    details.det-kpi > summary { cursor: pointer; font-size: .8rem; font-weight: 700; color: var(--azul); padding: 6px 2px; list-style: none; }
+    details.det-kpi > summary::-webkit-details-marker { display: none; }
+    details.det-kpi > summary::before { content: '\25B8  '; }
+    details.det-kpi[open] > summary::before { content: '\25BE  '; }
 </style>
 </head>
 <body>
@@ -512,6 +548,7 @@
             const styleAttr = headerColor ? (' style="--th-bg:' + headerColor + ';"') : '';
             const thead = '<tr>' + headers.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr>';
             const tbody = rows.map(function (r) {
+                if (r._raw) return r._raw;
                 const cls = r._cls ? (' class="' + r._cls + '"') : '';
                 const tds = r.cells.map(function (c) { return '<td>' + c + '</td>'; }).join('');
                 return '<tr' + cls + '>' + tds + '</tr>';
@@ -672,16 +709,74 @@
             return html;
         }
 
+        // Abre / cierra el desglose de un metrologo. Mismo enlace otra vez = cerrar; otro modo = cambiar.
+        function toggleProdDet(a) {
+            const fila = document.getElementById(a.getAttribute('data-pd'));
+            if (!fila) return false;
+            const modo = a.getAttribute('data-modo');
+            const abierto = !fila.hidden && fila.getAttribute('data-modo') === modo;
+            document.querySelectorAll('a.prod-num[data-pd="' + a.getAttribute('data-pd') + '"]').forEach(function (x) { x.classList.remove('activo'); });
+            if (abierto) { fila.hidden = true; return false; }
+            fila.setAttribute('data-modo', modo);
+            fila.querySelectorAll('[data-parte]').forEach(function (d) {
+                d.hidden = !(modo === 'ambos' || d.getAttribute('data-parte') === modo);
+            });
+            fila.hidden = false;
+            a.classList.add('activo');
+            return false;
+        }
+
         function renderProduccionMetrologo(pm) {
             if (!pm) return '';
             let html = '<div class="seccion-titulo" style="color:#0f4bb4;"><i class="fas fa-industry"></i> 4. Producci&oacute;n y carga por laboratorio</div>';
 
+            // Desglose de un metrologo: OT (con cliente), equipo, cantidad y ajuste.
+            const tablaDet = function (titulo, grupos) {
+                const total = grupos.reduce(function (s, g) { return s + (g.cant || 0); }, 0);
+                const ots = {};
+                grupos.forEach(function (g) { ots[g.ot] = 1; });
+                let t = '<div><p class="prod-det-titulo">' + titulo + ' <span>&middot; ' + fmtN(total) + ' equipo(s) en ' + fmtN(Object.keys(ots).length) + ' OT</span></p>';
+                if (!grupos.length) return t + '<p class="prod-det-nota">Sin equipos.</p></div>';
+                t += '<table class="prod-det-tabla"><thead><tr><th>OT / Cliente</th><th>Equipo</th><th>Cant.</th><th>Ajuste</th></tr></thead><tbody>';
+                grupos.forEach(function (g) {
+                    let aj = '';
+                    if (g.ajuste) {
+                        const parcial = (g.n_ajuste && g.n_ajuste < g.cant) ? ' (' + fmtN(g.n_ajuste) + '/' + fmtN(g.cant) + ')' : '';
+                        aj = '<span class="pill-aj' + (g.ajuste === 'Ajustado' ? ' hecho' : '') + '">' + esc(g.ajuste) + parcial + '</span>';
+                    }
+                    t += '<tr><td><b>' + esc(g.ot) + '</b><span class="cli">' + esc(g.empresa || '') + '</span></td><td>' + esc(g.equipo) + '</td><td class="c">' + fmtN(g.cant) + '</td><td>' + (aj || '&mdash;') + '</td></tr>';
+                });
+                return t + '</tbody></table></div>';
+            };
+
+            let bloqueN = 0;
             const buildProdTable = function (titulo, bloque, color) {
                 if (!bloque || !bloque.rows || bloque.rows.length === 0) return '';
                 let h = '<p class="subseccion">' + titulo + '</p>';
                 const maxTotal = Math.max.apply(null, bloque.rows.map(function (p) { return p.total || 0; }));
-                const rows = bloque.rows.map(function (p) {
-                    return { cells: [esc(p.metrologo), fmtN(p.calibraciones), fmtN(p.certificaciones), celdaTotal(p.total, maxTotal, color)] };
+                const hayDet = bloque.rows.some(function (p) { return p.det; });
+                if (hayDet) h += '<p class="nota" style="margin:-4px 0 6px;">Toca las cifras de Cal., Cert. o Total para ver las &oacute;rdenes y equipos de cada metr&oacute;logo.</p>';
+                bloqueN += 1;
+                const rows = [];
+                bloque.rows.forEach(function (p, i) {
+                    if (!p.det) {
+                        rows.push({ cells: [esc(p.metrologo), fmtN(p.calibraciones), fmtN(p.certificaciones), celdaTotal(p.total, maxTotal, color)] });
+                        return;
+                    }
+                    const id = 'pd' + bloqueN + '_' + i;
+                    const link = function (modo, contenido, quien) {
+                        return '<a class="prod-num" href="#" data-pd="' + id + '" data-modo="' + modo + '" onclick="return toggleProdDet(this);" title="Ver ' + quien + ' de ' + esc(p.metrologo) + '">' + contenido + '<i class="fas fa-chevron-down"></i></a>';
+                    };
+                    rows.push({ cells: [
+                        esc(p.metrologo),
+                        p.calibraciones ? link('cal', fmtN(p.calibraciones), 'los equipos calibrados') : fmtN(0),
+                        p.certificaciones ? link('cert', fmtN(p.certificaciones), 'los equipos certificados') : fmtN(0),
+                        p.total ? '<a class="prod-num" href="#" data-pd="' + id + '" data-modo="ambos" onclick="return toggleProdDet(this);" title="Ver todo lo de ' + esc(p.metrologo) + '" style="display:block;text-decoration:none;color:inherit;font-weight:400;">' + celdaTotal(p.total, maxTotal, color) + '</a>' : celdaTotal(p.total, maxTotal, color)
+                    ] });
+                    rows.push({ _raw: '<tr class="prod-det" id="' + id + '" hidden><td colspan="4"><div class="prod-det-grid">'
+                        + '<div data-parte="cal">' + tablaDet('Calibr&oacute; &mdash; ' + esc(p.metrologo), p.det.cal || []) + '</div>'
+                        + '<div data-parte="cert">' + tablaDet('Certific&oacute; &mdash; ' + esc(p.metrologo), p.det.cert || []) + '</div>'
+                        + '</div></td></tr>' });
                 });
                 const totCal = bloque.rows.reduce(function (s, p) { return s + (p.calibraciones || 0); }, 0);
                 const totCert = bloque.rows.reduce(function (s, p) { return s + (p.certificaciones || 0); }, 0);
@@ -849,7 +944,10 @@
 
             html += renderResumenEjecutivo(data);
 
+            // (2026-11-28) El comparativo repite los % del resumen: en el celular queda plegado ("Ver comparativo").
+            const abrirComparativo = !window.matchMedia('(max-width: 560px)').matches;
             html += `
+                <details class="det-kpi"${abrirComparativo ? ' open' : ''}><summary>Ver comparativo de producci&oacute;n (equipos ${esc(data.report_year)} vs ${esc(data.report_year - 1)})</summary>
                 <div class="kpi-grid">
                     <div class="kpi-card">
                         <p class="titulo">Acumulado anual (${esc(data.report_year)} vs ${esc(data.report_year - 1)})</p>
@@ -870,6 +968,7 @@
                         <p class="detalle">Sem ${esc(semanal.semana || '')} ${esc(data.report_year - 1)}: ${fmtN(semanal.produccion_anterior)} equipos</p>
                     </div>
                 </div>
+                </details>
             `;
 
             const produccionHtml = renderProduccionMetrologo(data.produccion_metrologo)
@@ -904,6 +1003,44 @@
             `;
 
             app.innerHTML = html;
+            activarSeccionesPlegables(app);
+        }
+
+        // (2026-11-28) En el celular la pagina media mas de 8 000 px: cada seccion se pliega tocando su titulo y abre
+        // plegada salvo la primera; los botones de la barra superior abren la seccion antes de saltar a ella.
+        function activarSeccionesPlegables(app) {
+            const movil = window.matchMedia('(max-width: 560px)').matches;
+            const secciones = Array.prototype.slice.call(app.querySelectorAll('section'));
+            secciones.forEach(function (s, i) {
+                const tit = s.querySelector(':scope > .seccion-titulo');
+                if (!tit) return;
+                if (movil && i > 0) s.classList.add('plegada');
+                tit.addEventListener('click', function () { if (window.matchMedia('(max-width: 560px)').matches) s.classList.toggle('plegada'); });
+            });
+            app.querySelectorAll('.nav-secciones a').forEach(function (a) {
+                a.addEventListener('click', function () {
+                    const s = document.querySelector(a.getAttribute('href'));
+                    if (s) { s.classList.remove('plegada'); marcarTablasAnchas(s); }
+                });
+            });
+            secciones.forEach(function (s) {
+                const tit = s.querySelector(':scope > .seccion-titulo');
+                if (tit) tit.addEventListener('click', function () { marcarTablasAnchas(s); });
+            });
+            marcarTablasAnchas(app);
+        }
+
+        // Aviso "desliza" solo en las tablas que de verdad no caben (en el celular habia que deslizar sin saberlo).
+        function marcarTablasAnchas(raiz) {
+            setTimeout(function () {
+                raiz.querySelectorAll('.tabla-wrap').forEach(function (w) {
+                    const ancha = w.scrollWidth > w.clientWidth + 4;
+                    const prev = w.previousElementSibling;
+                    const tiene = prev && prev.classList.contains('hint-desliza');
+                    if (ancha && !tiene) w.insertAdjacentHTML('beforebegin', '<p class="hint-desliza">&#8596; Desliza la tabla para ver m&aacute;s columnas</p>');
+                    if (!ancha && tiene) prev.remove();
+                });
+            }, 30);
         }
 
         async function cargarYRenderizar() {
