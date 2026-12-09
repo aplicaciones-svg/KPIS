@@ -45,7 +45,9 @@ export function consultaFilas({ seccion, texto = '', laboratorio = '', filtros =
   p.set('seccion', `eq.${seccion}`);
   const ps = palabras(texto);
   if (ps.length) p.set('and', `(${ps.map(w => `texto.ilike.*${w}*`).join(',')})`);
-  if (laboratorio) p.set('laboratorio_norm', `eq.${normalizar(laboratorio)}`);
+  const labs = (Array.isArray(laboratorio) ? laboratorio : [laboratorio]).map(normalizar).filter(Boolean);
+  if (labs.length === 1) p.set('laboratorio_norm', `eq.${labs[0]}`);
+  else if (labs.length > 1) p.set('laboratorio_norm', `in.(${labs.map(l => `"${l.replace(/"/g, '')}"`).join(',')})`);
   for (const [k, v] of filtros) p.append(k, v);
   p.set('order', 'orden.desc,clave.asc');
   p.set('offset', String(desde));
@@ -144,4 +146,9 @@ export function filtrosConsulta(seccion, { lugar = '', estado = '' } = {}) {
   const e = f.estados.find(o => o.id === estado);
   if (e) out.push([e.p, e.v]);
   return out;
+}
+
+export function etiquetaLabs(sel) {
+  if (!sel || !sel.length) return 'Todos los labs';
+  return sel.length === 1 ? sel[0] : `${sel[0]} +${sel.length - 1}`;
 }
