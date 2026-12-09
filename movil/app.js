@@ -1,6 +1,6 @@
 // TC Consulta — app del celular (solo consulta). Diseño: docs/superpowers/specs/2026-12-09-app-movil-consulta-design.md
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
 import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs } from './logica.js';
 
 const C = window.TC_CONFIG || {};
@@ -294,7 +294,8 @@ async function pantallaLista(seccion) {
       <div class="filtros">${selectorLugar('lugar-lista')}
         <select class="filtro" id="estado" aria-label="Estado"><option value="">Todos los estados</option>${estados.map(o => `<option value="${esc(o.id)}" ${o.id === lista.estado ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}</select>
         ${conLab && LABS.length ? `<button type="button" class="filtro labs-btn ${labsSel().length ? 'activo' : ''}" id="lab" aria-haspopup="dialog">${esc(etiquetaLabs(labsSel()))} ▾</button>` : ''}
-      </div><div id="aviso"></div><div class="conteo" id="conteo"></div><div id="filas"></div></main>`;
+      </div><div id="aviso"></div><div class="act-lista" id="act-lista"></div><div class="conteo" id="conteo"></div><div id="filas"></div></main>`;
+  pintarAntiguedadLista(seccion);
   let t;
   document.getElementById('q').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { lista.texto = e.target.value; cargarFilas(true); }, 350); });
   document.getElementById('lab')?.addEventListener('click', () => elegirLabs(() => {
@@ -307,6 +308,20 @@ async function pantallaLista(seccion) {
   alCambiarLugar('lugar-lista', () => cargarFilas(true));
   document.getElementById('rec').onclick = () => cargarFilas(true);
   await cargarFilas(true);
+}
+
+async function pintarAntiguedadLista(seccion) {
+  let iso = leer('tc_act_' + seccion)?.v || null;
+  try {
+    const r = await rest(`movil_estado?seccion=eq.${seccion}&select=actualizado`);
+    iso = r.data?.[0]?.actualizado || null;
+    guardar('tc_act_' + seccion, iso);
+  } catch (err) { if (err instanceof SinSesion) return; }
+  const el = document.getElementById('act-lista');
+  if (!el) return;
+  const a = antiguedad(iso, new Date(), LIMITE_AMBAR[seccion]);
+  el.className = 'act-lista act' + (a.ambar ? ' ambar' : '');
+  el.innerHTML = `<span class="punto"></span>${esc(a.texto)}${a.ambar ? ' · los datos pueden no estar al día' : ''}`;
 }
 
 async function cargarFilas(desdeCero) {
