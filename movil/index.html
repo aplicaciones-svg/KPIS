@@ -62,6 +62,14 @@ main{padding:14px 14px calc(24px + var(--safe-bot));max-width:720px;margin:0 aut
 .punto{width:7px;height:7px;border-radius:50%;background:var(--ok);flex-shrink:0}
 .ambar .punto{background:var(--warn)}
 
+/* Filtros */
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;margin:0 0 12px}
+.seg button{border:0;background:transparent;padding:7px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--surface);color:var(--brand);box-shadow:var(--shadow)}
+.filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.filtros .seg{margin:0;width:100%;display:flex}
+.filtros .seg button{flex:1}
+.filtros select.filtro{flex:1 1 140px;width:auto;max-width:none;height:40px;min-width:0}
 /* Lista */
 .buscar{position:sticky;top:calc(72px + var(--safe-top));z-index:4;background:var(--bg);padding:2px 0 10px;display:flex;gap:8px}
 .campo{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:0 12px;box-shadow:var(--shadow)}
