@@ -69,13 +69,23 @@ main{padding:14px 14px calc(24px + var(--safe-bot));max-width:720px;margin:0 aut
 .filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .filtros .seg{margin:0;width:100%;display:flex}
 .filtros .seg button{flex:1}
-.filtros select.filtro{flex:1 1 140px;width:auto;max-width:none;height:40px;min-width:0}
+.filtros .filtro{flex:1 1 140px;width:auto;max-width:none;height:40px;min-width:0}
+.labs-btn{text-align:left;cursor:pointer;color:var(--ink);font-weight:600;font-size:14px;padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.labs-btn.activo{border-color:var(--brand);color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--surface))}
+.hoja-tit{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.hoja-tit b{font-size:17px}.hoja-tit span{color:var(--muted);font-size:13px}
+.chips-lab{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:52vh;overflow:auto}
+.chip-lab{padding:12px 10px;border-radius:12px;border:1px solid var(--line);background:var(--soft);font-weight:600;font-size:14px;cursor:pointer;text-align:left}
+.chip-lab.on{background:color-mix(in srgb,var(--brand) 14%,var(--surface));border-color:var(--brand);color:var(--brand)}
+.hoja-acc{display:flex;gap:10px;margin-top:14px;align-items:center}
+.hoja-acc .hoja-no{margin:0;flex:0 0 auto;width:auto;padding:13px 16px}
+.hoja-acc .btn{margin:0;flex:1}
 /* Lista */
 .buscar{position:sticky;top:calc(72px + var(--safe-top));z-index:4;background:var(--bg);padding:2px 0 10px;display:flex;gap:8px}
 .campo{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:0 12px;box-shadow:var(--shadow)}
 .campo svg{width:18px;height:18px;color:var(--muted);flex-shrink:0}
 .campo input{flex:1;border:0;outline:0;background:transparent;padding:12px 0;min-width:0}
-select.filtro{flex:0 1 auto;min-width:0;width:38%;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:0 8px;box-shadow:var(--shadow)}
+.filtro{flex:0 1 auto;min-width:0;width:38%;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:0 8px;box-shadow:var(--shadow)}
 .conteo{font-size:12.5px;color:var(--muted);margin:0 4px 8px;display:flex;justify-content:space-between;gap:8px}
 .fila{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer;display:block;width:100%;text-align:left}
 .fila:active{transform:scale(.99)}
