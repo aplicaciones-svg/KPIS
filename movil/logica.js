@@ -55,44 +55,93 @@ export function consultaFilas({ seccion, texto = '', laboratorio = '', filtros =
   return p.toString();
 }
 
-const _junta = (...xs) => xs.filter(x => x !== undefined && x !== null && x !== '').join(' · ');
 const _dias = n => (n || n === 0) && n !== '' ? `${n} día${Number(n) === 1 ? '' : 's'}` : '';
 
-// Qué muestra cada tarjeta de la lista: título, subtítulo, estado y etiquetas cortas.
+// Color del estado: ok (terminado), warn (falta algo), bad (anulado/problema), info (en gestión).
+export function tonoEstado(t) {
+  const s = normalizar(t);
+  if (!s) return '';
+  if (/anula|rechazad|no se pudo/.test(s)) return 'bad';
+  if (/^enviado|certificado$|calibrado y cert|cierre total|\d+ enviados?$/.test(s)) return 'ok';
+  if (/pendiente|^por |pago|sin gestion|sin certificado|por enviar/.test(s)) return 'warn';
+  return 'info';
+}
+
+// Qué muestra cada fila de la lista: título, OT/ítem, cliente, estado (con su tono) y datos cortos.
 export function resumen(seccion, d) {
   d = d || {};
+  let r;
   if (seccion === 'equipos') {
-    return {
-      titulo: d.Equipo || d.Instrumento || 'Equipo',
-      sub: _junta(`OT ${d.OT}`, d.ItemEtiqueta ? `ítem ${d.ItemEtiqueta}` : '', d.Cliente),
-      estado: d.Estado || '',
-      chips: [d.Laboratorio, _dias(d.DiasEnCola), d.Metrologo, d.is_urgente ? 'Urgente' : '', d['Servicio Express?'] === 'Sí' ? 'Express' : ''].filter(Boolean),
-    };
-  }
-  if (seccion === 'seguimiento') {
-    return {
-      titulo: d.instrumento || 'Ítem',
-      sub: _junta(`OT ${d.ot}`, d.item ? `ítem ${d.item}` : '', d.empresa),
-      estado: d.estado || '',
-      chips: [d.laboratorio, _dias(d.dias_en_proceso), d.numero_certificado, d.metrologo].filter(Boolean),
-    };
-  }
-  if (seccion === 'envio') {
+    r = { titulo: d.Equipo || d.Instrumento || 'Equipo', ot: d.OT, item: d.ItemEtiqueta, cliente: d.Cliente, estado: d.Estado || '',
+      chips: [d.Laboratorio, _dias(d.DiasEnCola), d.Metrologo, d.is_urgente ? 'Urgente' : '', d['Servicio Express?'] === 'Sí' ? 'Express' : ''] };
+  } else if (seccion === 'seguimiento') {
+    r = { titulo: d.instrumento || 'Ítem', ot: d.ot, item: d.item, cliente: d.empresa, estado: d.estado || '',
+      chips: [d.laboratorio, _dias(d.dias_en_proceso), d.numero_certificado, d.metrologo] };
+  } else if (seccion === 'envio') {
     const items = Array.isArray(d.items) ? d.items : [];
     const pend = items.filter(i => i.estado !== 'Enviado' && !i.anulado).length;
-    return {
-      titulo: d.empresa || `OT ${d.ot}`,
-      sub: _junta(`OT ${d.ot}`, d.proforma_numero ? `Proforma ${d.proforma_numero}` : '', d.ejecutivo),
+    r = { titulo: d.empresa || `OT ${d.ot}`, ot: d.ot, item: '', cliente: d.ejecutivo,
       estado: pend ? `${pend} de ${items.length} por enviar` : `${items.length} enviado${items.length === 1 ? '' : 's'}`,
-      chips: [_dias(d.dias_transcurridos), d.fecha_ingreso ? `Ingreso ${d.fecha_ingreso}` : ''].filter(Boolean),
-    };
+      chips: [d.proforma_numero ? `Proforma ${d.proforma_numero}` : '', _dias(d.dias_transcurridos)] };
+  } else {
+    r = { titulo: d.Empresa || 'Cliente', ot: '', item: '', cliente: d.Ejecutiva, estado: d.CRM_Estado || 'Sin gestión',
+      chips: [d.TotalHistorico ? `${d.TotalHistorico} equipos` : '', d.UltimaFecha ? `Última ${d.UltimaFecha}` : '',
+        d.CRM_ProximoSeguimiento ? `Seguir ${d.CRM_ProximoSeguimiento}` : ''] };
   }
-  return {
-    titulo: d.Empresa || 'Cliente',
-    sub: _junta(d.Ejecutiva, d.UltimaFecha ? `Última ${d.UltimaFecha}` : ''),
-    estado: d.CRM_Estado || 'Sin gestión',
-    chips: [d.TotalHistorico ? `${d.TotalHistorico} equipos` : '', d.CRM_ProximoSeguimiento ? `Seguir ${d.CRM_ProximoSeguimiento}` : ''].filter(Boolean),
-  };
+  r.chips = r.chips.filter(Boolean);
+  r.tono = tonoEstado(r.estado);
+  return r;
+}
+
+// Tramos de la barra de composición del inicio (ids de FILTROS[seccion].estados).
+export const DESGLOSE = {
+  equipos: ['Por Calibrar', 'Por Certificar', 'anulacion'],
+  seguimiento: ['pendientes', 'Certificado', 'Anulado'],
+  envio: ['lab', 'sincert', 'listo', 'pago'],
+  recalibraciones: ['sin', 'Pendiente', 'Contactado', 'Cierre Parcial', 'Cierre Total', 'Rechazado'],
+};
+
+const _fecha = (v) => {
+  const s = String(v || '');
+  const iso = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;           // misma forma en todas las secciones: dd/mm/aaaa
+  const m = s.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
+  return m ? m[0] : null;
+};
+const TIEMPO = {
+  equipos: [['Ingreso', 'FechaIngreso'], ['Calibración', 'FechaCalibracion'], ['Certificación', 'FechaCertificacion']],
+  seguimiento: [['Ingreso', 'fecha_ingreso'], ['Calibración', 'fecha_calibracion'], ['Certificación', 'fecha_certificacion'],
+    ['Salida', 'fecha_salida'], ['Pago', 'fecha_pagado']],
+  envio: [['Ingreso', 'fecha_ingreso'], ['Aceptación', 'fecha_acepta']],
+  recalibraciones: [],
+};
+export function lineaTiempo(seccion, d) {
+  return (TIEMPO[seccion] || []).map(([t, k]) => ({ t, fecha: _fecha((d || {})[k]) }));
+}
+
+const GRUPOS = {
+  equipos: [['Equipo', ['OT', 'ItemEtiqueta', 'N_Equipo', 'Equipo', 'Laboratorio', 'Estado', 'Servicio', 'Servicio Express?', 'is_urgente', 'Acreditado', 'NumeroCertificado', 'Cantidad', 'CantCert', 'Lugar', 'DiasEnCola', 'Fecha solicitada']],
+    ['Personas', ['Cliente', 'Ejecutiva', 'Metrologo', 'Certifica']], ['Notas', ['Observacion', 'AvisoLaboratorio']]],
+  seguimiento: [['Ítem', ['ot', 'item', 'proforma', 'instrumento', 'laboratorio', 'estado', 'numero_certificado', 'cantidad', 'lugar_ot', 'dias_en_proceso']],
+    ['Personas', ['empresa', 'ejecutiva', 'metrologo', 'certifica']], ['Comercial', ['pagado', 'numero_factura', 'anulado', 'motivo_anulado']],
+    ['Notas', ['observacion_item']]],
+  envio: [['Orden', ['ot', 'proforma_numero', 'lugar_ot', 'dias_transcurridos']], ['Personas', ['empresa', 'ejecutivo']]],
+  recalibraciones: [['Cliente', ['Empresa', 'Ejecutiva', 'TotalHistorico', 'UltimaFecha', 'Avance', 'breakdown']],
+    ['Gestión', ['CRM_Estado', 'CRM_UltimoContacto', 'CRM_ProximoSeguimiento', 'TransferidoDe']]],
+};
+const _OCULTOS = new Set(['items', 'lugar_vista']);
+export function gruposDetalle(seccion, d) {
+  d = d || {};
+  const enTiempo = new Set((TIEMPO[seccion] || []).map(x => x[1]));
+  const usados = new Set();
+  const out = [];
+  for (const [titulo, ks] of GRUPOS[seccion] || []) {
+    const campos = ks.filter(k => k in d && !enTiempo.has(k)).map(k => (usados.add(k), [k, d[k]]));
+    if (campos.length) out.push({ titulo, campos });
+  }
+  const resto = Object.keys(d).filter(k => !usados.has(k) && !enTiempo.has(k) && !_OCULTOS.has(k)).map(k => [k, d[k]]);
+  if (resto.length) out.push({ titulo: 'Otros datos', campos: resto });
+  return out;
 }
 
 // Filtros por sección (pedido 2026-12-09: lugar Campo/Laboratorio y estado). Cada opción = parámetro PostgREST p=v.
