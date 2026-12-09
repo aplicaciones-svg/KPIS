@@ -39,13 +39,14 @@ export function filtrar(filas, texto, campos) {
   });
 }
 
-export function consultaFilas({ seccion, texto = '', laboratorio = '', desde = 0, cuantos = 50 }) {
+export function consultaFilas({ seccion, texto = '', laboratorio = '', filtros = [], desde = 0, cuantos = 50 }) {
   const p = new URLSearchParams();
   p.set('select', 'clave,datos');
   p.set('seccion', `eq.${seccion}`);
   const ps = palabras(texto);
   if (ps.length) p.set('and', `(${ps.map(w => `texto.ilike.*${w}*`).join(',')})`);
   if (laboratorio) p.set('laboratorio_norm', `eq.${normalizar(laboratorio)}`);
+  for (const [k, v] of filtros) p.append(k, v);
   p.set('order', 'orden.desc,clave.asc');
   p.set('offset', String(desde));
   p.set('limit', String(cuantos));
@@ -90,4 +91,57 @@ export function resumen(seccion, d) {
     estado: d.CRM_Estado || 'Sin gestión',
     chips: [d.TotalHistorico ? `${d.TotalHistorico} equipos` : '', d.CRM_ProximoSeguimiento ? `Seguir ${d.CRM_ProximoSeguimiento}` : ''].filter(Boolean),
   };
+}
+
+// Filtros por sección (pedido 2026-12-09: lugar Campo/Laboratorio y estado). Cada opción = parámetro PostgREST p=v.
+export const LUGARES = ['Laboratorio', 'Campo'];
+const _cs = (estado) => `cs.[{"estado":"${estado}"}]`;
+export const FILTROS = {
+  equipos: {
+    lugar: 'datos->>Lugar',
+    estados: [
+      { id: 'Por Calibrar', t: 'Por calibrar', p: 'datos->>Estado', v: 'eq.Por Calibrar' },
+      { id: 'Por Certificar', t: 'Por certificar', p: 'datos->>Estado', v: 'eq.Por Certificar' },
+      { id: 'anulacion', t: 'Anulación incompleta', p: 'datos->>Estado', v: 'eq.Anulación Incompleta' },
+    ],
+  },
+  seguimiento: {
+    lugar: 'datos->>lugar_ot',
+    estados: [
+      { id: 'pendientes', t: 'Pendientes (sin certificar)', p: 'datos->>estado', v: 'in.(Pendiente,Calibrado)' },
+      { id: 'Certificado', t: 'Certificado', p: 'datos->>estado', v: 'eq.Certificado' },
+      { id: 'Anulado', t: 'Anulado', p: 'datos->>estado', v: 'eq.Anulado' },
+    ],
+  },
+  envio: {
+    lugar: 'datos->>lugar_ot',
+    estados: [
+      { id: 'lab', t: 'Con ítems en laboratorio', p: 'datos->items', v: _cs('Pendiente Laboratorio') },
+      { id: 'listo', t: 'Listos para enviar', p: 'datos->items', v: _cs('Calibrado y Certificado') },
+      { id: 'sincert', t: 'Calibrados sin certificado', p: 'datos->items', v: _cs('Calibrado sin certificado') },
+      { id: 'pago', t: 'Pendientes de pago', p: 'datos->items', v: _cs('Pendiente de Pago') },
+    ],
+  },
+  recalibraciones: {
+    lugar: 'datos->>lugar_vista', lugarSiempre: true,   // se sube una vista por lugar (Todos/Laboratorio/Campo)
+    estados: [
+      { id: 'sin', t: 'Sin gestión', p: 'datos->>CRM_Estado', v: 'is.null' },
+      { id: 'Pendiente', t: 'Pendiente', p: 'datos->>CRM_Estado', v: 'eq.Pendiente' },
+      { id: 'Contactado', t: 'Contactado', p: 'datos->>CRM_Estado', v: 'eq.Contactado' },
+      { id: 'Cierre Parcial', t: 'Cierre parcial', p: 'datos->>CRM_Estado', v: 'eq.Cierre Parcial' },
+      { id: 'Cierre Total', t: 'Cierre total', p: 'datos->>CRM_Estado', v: 'eq.Cierre Total' },
+      { id: 'Rechazado', t: 'Rechazado', p: 'datos->>CRM_Estado', v: 'eq.Rechazado' },
+    ],
+  },
+};
+
+export function filtrosConsulta(seccion, { lugar = '', estado = '' } = {}) {
+  const f = FILTROS[seccion];
+  if (!f) return [];
+  const out = [];
+  if (LUGARES.includes(lugar)) out.push([f.lugar, `eq.${lugar}`]);
+  else if (f.lugarSiempre) out.push([f.lugar, 'eq.Todos']);
+  const e = f.estados.find(o => o.id === estado);
+  if (e) out.push([e.p, e.v]);
+  return out;
 }
