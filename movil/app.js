@@ -1,7 +1,7 @@
 // TC Consulta — app del celular (solo consulta). Diseño: docs/superpowers/specs/2026-12-09-app-movil-consulta-design.md
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
-import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs } from './logica.js';
+import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs, tonoEstado, DESGLOSE, lineaTiempo, gruposDetalle } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
@@ -18,9 +18,20 @@ const SVG = {
   envio: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>',
   recalibraciones: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   atras: '<path d="M15 18l-6-6 6-6"/>', salir: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
-  recargar: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>', buscar: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  recargar: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  ojo: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  ojoNo: '<path d="M9.9 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/>',
+  buscar: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
 };
-const ACENTO = { equipos: '#4f46e5', seguimiento: '#0ea5e9', envio: '#059669', recalibraciones: '#f59e0b' };
+// Color de cada tramo de la barra del inicio (mismo orden que DESGLOSE).
+const COLOR_TRAMO = {
+  equipos: ['var(--warn)', 'var(--info)', 'var(--bad)'],
+  seguimiento: ['var(--warn)', 'var(--ok)', 'var(--bad)'],
+  envio: ['#6B7A90', 'var(--warn)', 'var(--info)', '#7A4FB5'],
+  recalibraciones: ['#9AA5B4', 'var(--warn)', 'var(--info)', '#4F8F6E', 'var(--ok)', 'var(--bad)'],
+};
+const BARRA = { equipos: true, seguimiento: true, envio: false, recalibraciones: true };   // envío: una OT puede estar en varios
+const EXPLICA = { equipos: 'equipos en laboratorio y campo', seguimiento: 'ítems sin certificar', envio: 'órdenes de este año', recalibraciones: 'clientes por recalibrar este mes' };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[k]}</svg>`;
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hora = (ms) => new Date(ms).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
@@ -87,21 +98,40 @@ async function salir(motivo) {
   pantallaIngreso(motivo);
 }
 
+// Botón con ojo dentro de cada campo de clave: muestra u oculta lo escrito.
+function ojosClave(raiz) {
+  raiz.querySelectorAll('input[type=password]').forEach(inp => {
+    const caja = document.createElement('div');
+    caja.className = 'clave-caja';
+    inp.replaceWith(caja);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'clave-ojo';
+    const pintar = () => {
+      const visible = inp.type === 'text';
+      b.innerHTML = svg(visible ? 'ojoNo' : 'ojo');
+      b.setAttribute('aria-label', visible ? 'Ocultar clave' : 'Mostrar clave');
+    };
+    b.onclick = () => { inp.type = inp.type === 'password' ? 'text' : 'password'; pintar(); inp.focus(); };
+    caja.append(inp, b);
+    pintar();
+  });
+}
+
 // ------------------------------------------------------------------ ingreso
 function pantallaIngreso(mensaje = '') {
-  $app.innerHTML = `
+  $app.innerHTML = `<div class="ing">
+    <div class="ing-cab"><img src="icono-192.png" alt=""><h1>TC Consulta</h1>
+      <p>Estado de equipos, certificados y recalibraciones de Test &amp; Control.</p></div>
     <form class="login" id="f" autocomplete="on">
-      <img class="logo" src="icono-192.png" alt="">
-      <h1>TC Consulta</h1>
-      <p>Equipos, seguimiento, envíos y recalibraciones, a la mano.</p>
       <label for="u">Usuario</label>
       <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ana.perez" required>
       <label for="c">Clave</label>
       <input id="c" name="password" type="password" autocomplete="current-password" required>
       <button class="btn" id="b">Entrar</button>
-      <div class="error" id="e">${esc(mensaje)}</div>
-      <div class="pie">Solo consulta. Si no tienes cuenta, pídela al administrador.</div>
-    </form>`;
+      <div class="error" id="e" role="alert">${esc(mensaje)}</div>
+      <div class="pie">Es solo de consulta. Si no tienes cuenta, pídela al administrador del sistema.</div>
+    </form></div>`;
+  ojosClave($app);
   if (!sb) { document.getElementById('e').textContent = 'La app todavía no está lista. Avísale al administrador.'; document.getElementById('b').disabled = true; return; }
   document.getElementById('f').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -118,16 +148,16 @@ function pantallaIngreso(mensaje = '') {
 }
 
 function pantallaCambioClave() {
-  $app.innerHTML = `
+  $app.innerHTML = `<div class="ing">
+    <div class="ing-cab"><img src="icono-192.png" alt=""><h1>Crea tu clave</h1>
+      <p>Es tu primer ingreso. Cambia la clave temporal por una tuya de al menos 8 caracteres.</p></div>
     <form class="login" id="f">
-      <img class="logo" src="icono-192.png" alt="">
-      <h1>Crea tu clave</h1>
-      <p>Es tu primer ingreso: cambia la clave temporal por una tuya (mínimo 8 caracteres).</p>
       <label for="n1">Clave nueva</label><input id="n1" type="password" autocomplete="new-password" minlength="8" required>
-      <label for="n2">Repítela</label><input id="n2" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="n2">Repite la clave</label><input id="n2" type="password" autocomplete="new-password" minlength="8" required>
       <button class="btn" id="b">Guardar y entrar</button>
-      <div class="error" id="e"></div>
-    </form>`;
+      <div class="error" id="e" role="alert"></div>
+    </form></div>`;
+  ojosClave($app);
   document.getElementById('f').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const n1 = document.getElementById('n1').value, n2 = document.getElementById('n2').value, e = document.getElementById('e'), b = document.getElementById('b');
@@ -174,16 +204,17 @@ function alCambiarLugar(id, fn) {
 async function pantallaInicio() {
   const secciones = perfil.secciones || [];
   $app.innerHTML = encabezado({
-    titulo: 'TC Consulta', sub: `${perfil.usuario} · ${ROLES[perfil.rol] || perfil.rol}`,
-    acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button><button class="ic" aria-label="Salir" id="out">${svg('salir')}</button>`,
+    titulo: 'TC Consulta', sub: `${perfil.usuario}, ${ROLES[perfil.rol] || perfil.rol}`,
+    acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button><button class="ic" aria-label="Cerrar sesión" id="out">${svg('salir')}</button>`,
   }) + `<main><div id="aviso"></div>
-      <div class="saludo"><b>${saludo()}</b><div>¿Qué quieres revisar?</div></div>
-      ${selectorLugar('lugar-ini')}
-      <div class="grid">${secciones.map(s => `
-        <button class="card" style="--acento:${ACENTO[s]}" onclick="location.hash='#/s/${s}'">
-          <div class="ico">${svg(s)}</div><h2>${esc(TITULOS[s])}</h2>
-          <div class="num" id="n-${s}">—</div><div class="act" id="a-${s}"><span class="punto"></span>Cargando...</div>
-        </button>`).join('')}</div></main>`;
+      <div class="ini-cab"><h2>${saludo()}</h2><span>${new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
+      <div class="ini-lugar">${selectorLugar('lugar-ini')}</div>
+      ${secciones.map(s => `<section class="medidor" id="m-${s}">
+        <button class="med-cab" onclick="location.hash='#/s/${s}'">${svg(s)}<b>${esc(TITULOS[s])}</b><span class="ver">Ver lista</span></button>
+        <div class="med-num"><strong id="n-${s}">—</strong><span>${EXPLICA[s]}</span></div>
+        <div id="d-${s}"></div>
+        <div class="med-pie" id="a-${s}"><span class="punto"></span>Cargando...</div>
+      </section>`).join('')}</main>`;
   document.getElementById('out').onclick = async () => { if (await confirmar('¿Cerrar sesión en este celular?', 'Cerrar sesión')) salir(); };
   document.getElementById('rec').onclick = () => pantallaInicio();
   alCambiarLugar('lugar-ini', () => cargarInicio(secciones));
@@ -192,19 +223,21 @@ async function pantallaInicio() {
 
 async function cargarInicio(secciones) {
   const lugar = lugarActual();
-  const contar = (s, estado) => rest(`movil_filas?${consultaFilas({ seccion: s, filtros: filtrosConsulta(s, { lugar, estado }), cuantos: 1 })}`, { contar: true });
+  const contar = (s, estado) => rest(`movil_filas?${consultaFilas({ seccion: s, filtros: filtrosConsulta(s, { lugar, estado }), cuantos: 1 })}`, { contar: true })
+    .then(r => r.total);
   secciones.forEach(s => { document.getElementById(`n-${s}`).textContent = '…'; });
   const claveCache = `tc_inicio_${lugar || 'todos'}`;
   let datos;
   try {
-    const [estado, ...conteos] = await Promise.all([
+    const [estado, ...porSeccion] = await Promise.all([
       rest('movil_estado?select=seccion,actualizado'),
-      ...secciones.map(s => contar(s, ESTADO_INICIO[s] || '')),
-      secciones.includes('equipos') ? contar('equipos', 'Por Calibrar') : null,
+      ...secciones.map(s => Promise.all([contar(s, ESTADO_INICIO[s] || ''), ...DESGLOSE[s].map(id => contar(s, id))])),
     ]);
-    const act = Object.fromEntries((estado.data || []).map(e => [e.seccion, e.actualizado]));
-    const porCal = conteos.pop();
-    datos = { act, total: Object.fromEntries(secciones.map((s, i) => [s, conteos[i].total])), porCal: porCal?.total ?? null };
+    datos = {
+      act: Object.fromEntries((estado.data || []).map(e => [e.seccion, e.actualizado])),
+      total: Object.fromEntries(secciones.map((s, i) => [s, porSeccion[i][0]])),
+      tramos: Object.fromEntries(secciones.map((s, i) => [s, porSeccion[i].slice(1)])),
+    };
     guardar(claveCache, datos);
     document.getElementById('aviso').innerHTML = '';
   } catch (err) {
@@ -212,17 +245,25 @@ async function cargarInicio(secciones) {
     const c = leer(claveCache);
     if (!c) { document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión. Intenta de nuevo en un momento.</div>`; return; }
     datos = c.v;
-    document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión · datos de las ${hora(c.t)}</div>`;
+    document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión. Se muestran los datos guardados a las ${hora(c.t)}.</div>`;
   }
   secciones.forEach(s => {
     const n = datos.total[s];
-    const extra = s === 'equipos' && datos.porCal != null ? `<small>${datos.porCal.toLocaleString('es-PE')} por calibrar</small>`
-      : s === 'seguimiento' ? '<small>pendientes</small>' : '';
-    document.getElementById(`n-${s}`).innerHTML = `${n == null ? '—' : n.toLocaleString('es-PE')}${extra}`;
+    document.getElementById(`n-${s}`).textContent = n == null ? '—' : n.toLocaleString('es-PE');
+    const opciones = DESGLOSE[s].map(id => FILTROS[s].estados.find(o => o.id === id));
+    const cuentas = datos.tramos?.[s] || [];
+    const suma = cuentas.reduce((a, b) => a + (b || 0), 0);
+    const barra = BARRA[s] && suma ? `<div class="barra" role="img" aria-label="Composición por estado">${cuentas.map((c, i) => c ? `<i style="flex:${c};background:${COLOR_TRAMO[s][i]}"></i>` : '').join('')}</div>` : '';
+    document.getElementById(`d-${s}`).innerHTML = barra + `<ul class="leyenda">${opciones.map((o, i) => `<li><button type="button" data-s="${s}" data-e="${esc(o.id)}">
+        <span class="pt" style="background:${COLOR_TRAMO[s][i]}"></span><span class="tx">${esc(o.t)}</span><span class="n">${(cuentas[i] ?? 0).toLocaleString('es-PE')}</span></button></li>`).join('')}</ul>`;
     const a = antiguedad(datos.act[s], new Date(), LIMITE_AMBAR[s]);
     const el = document.getElementById(`a-${s}`);
-    el.className = 'act' + (a.ambar ? ' ambar' : '');
-    el.innerHTML = `<span class="punto"></span>${esc(a.texto)}`;
+    el.className = 'med-pie' + (a.ambar ? ' ambar' : '');
+    el.innerHTML = `<span class="punto"></span>${esc(a.texto)}${a.ambar ? '. Puede no estar al día.' : ''}`;
+  });
+  document.querySelectorAll('.leyenda button').forEach(b => b.onclick = () => {
+    sessionStorage.setItem('tc_estado_ini', b.dataset.e);       // la lista se abre ya filtrada por ese estado
+    location.hash = `#/s/${b.dataset.s}`;
   });
 }
 
@@ -272,19 +313,13 @@ function saludo() {
 }
 
 // ------------------------------------------------------------------ lista
-function claseEstado(t) {
-  const s = normalizar(t);
-  if (/anulad|no se pudo/.test(s)) return 'bad';
-  if (/^enviado|certificado$|calibrado y cert|\d+ enviados?$/.test(s)) return 'ok';
-  if (/pendiente|por |pago|sin gestion/.test(s)) return 'warn';
-  return '';
-}
-
 async function pantallaLista(seccion) {
   if (!(perfil.secciones || []).includes(seccion)) { location.hash = ''; return; }
   const conLab = (seccion === 'equipos' || seccion === 'seguimiento') && perfil.rol !== 'metrologo';
   const mismo = lista?.seccion === seccion;
-  lista = { seccion, texto: mismo ? lista.texto : '', estado: mismo ? lista.estado : (ESTADO_INICIO[seccion] || ''), filas: [], total: 0 };
+  const desdeInicio = sessionStorage.getItem('tc_estado_ini');
+  sessionStorage.removeItem('tc_estado_ini');
+  lista = { seccion, texto: mismo ? lista.texto : '', estado: desdeInicio ?? (mismo ? lista.estado : (ESTADO_INICIO[seccion] || '')), filas: [], total: 0 };
   if (conLab && !LABS.length) { try { await cargarLabs(); } catch { return salir('Tu sesión venció. Vuelve a entrar.'); } }
   const estados = FILTROS[seccion].estados;
   $app.innerHTML = encabezado({ titulo: TITULOS[seccion], atras: true, acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button>` }) + `
@@ -320,8 +355,8 @@ async function pintarAntiguedadLista(seccion) {
   const el = document.getElementById('act-lista');
   if (!el) return;
   const a = antiguedad(iso, new Date(), LIMITE_AMBAR[seccion]);
-  el.className = 'act-lista act' + (a.ambar ? ' ambar' : '');
-  el.innerHTML = `<span class="punto"></span>${esc(a.texto)}${a.ambar ? ' · los datos pueden no estar al día' : ''}`;
+  el.className = 'act-lista' + (a.ambar ? ' ambar' : '');
+  el.innerHTML = `<span class="punto"></span>${esc(a.texto)}${a.ambar ? '. Puede no estar al día.' : ''}`;
 }
 
 async function cargarFilas(desdeCero) {
@@ -342,7 +377,7 @@ async function cargarFilas(desdeCero) {
     const c = sinFiltro ? leer(claveCache) : null;
     if (c && desdeCero) {
       L.filas = c.v.filas; L.total = c.v.total;
-      document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión · datos de las ${hora(c.t)}</div>`;
+      document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión. Se muestran los datos guardados a las ${hora(c.t)}.</div>`;
     } else {
       document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión. Intenta de nuevo en un momento.</div>`;
       if (desdeCero) cont.innerHTML = '';
@@ -352,20 +387,25 @@ async function cargarFilas(desdeCero) {
   pintarFilas();
 }
 
+function cabeceraFila(r) {
+  return `<div class="fila-1">${r.ot ? `<span class="ot">OT ${esc(r.ot)}</span>` : ''}${r.item ? `<span>Ítem ${esc(r.item)}</span>` : ''}
+    ${r.estado ? `<span class="estado t-${r.tono}">${esc(r.estado)}</span>` : ''}</div>`;
+}
+
 function pintarFilas() {
   const L = lista;
   document.getElementById('conteo').innerHTML = `<span>${L.total.toLocaleString('es-PE')} resultado${L.total === 1 ? '' : 's'}</span><span>Mostrando ${L.filas.length}</span>`;
   const cont = document.getElementById('filas');
   if (!L.filas.length) {
-    cont.innerHTML = `<div class="vacio">${L.texto || labsDeLista(L).length || L.estado || lugarActual() ? 'Nada coincide con los filtros elegidos.' : 'No hay nada pendiente aquí. 🎉'}</div>`;
+    cont.innerHTML = `<div class="vacio">${L.texto || labsDeLista(L).length || L.estado || lugarActual() ? 'Nada coincide con los filtros elegidos. Prueba quitando alguno.' : 'No hay registros en esta sección.'}</div>`;
     return;
   }
   cont.innerHTML = L.filas.map((f, i) => {
     const r = resumen(L.seccion, f.datos);
-    return `<button class="fila" data-i="${i}">
-      <div class="fila-top"><b>${esc(r.titulo)}</b>${r.estado ? `<span class="estado ${claseEstado(r.estado)}">${esc(r.estado)}</span>` : ''}</div>
-      <div class="sub">${esc(r.sub)}</div>
-      ${r.chips.length ? `<div class="chips">${r.chips.map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>` : ''}
+    return `<button class="fila t-${r.tono}" data-i="${i}">${cabeceraFila(r)}
+      <div class="fila-tit">${esc(r.titulo)}</div>
+      ${r.cliente ? `<div class="fila-cli">${esc(r.cliente)}</div>` : ''}
+      ${r.chips.length ? `<div class="fila-meta">${r.chips.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
     </button>`;
   }).join('') + (L.filas.length < L.total ? `<button class="mas" id="mas">Ver ${Math.min(POR_PAGINA, L.total - L.filas.length)} más</button>` : '');
   cont.querySelectorAll('.fila').forEach(b => b.onclick = () => {
@@ -396,7 +436,7 @@ const etiqueta = (k) => ETIQUETAS[k] || String(k).replace(/_/g, ' ').replace(/([
 function valor(v) {
   if (v === true) return 'Sí';
   if (v === false) return 'No';
-  if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${etiqueta(k)}: ${valor(x)}`).join(' · ');
+  if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${etiqueta(k)}: ${valor(x)}`).join('\n');
   return String(v);
 }
 const dinero = (v) => typeof v === 'number' ? `S/ ${v.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : valor(v);
@@ -405,7 +445,7 @@ async function pantallaDetalle(seccion, clave) {
   if (!(perfil.secciones || []).includes(seccion)) { location.hash = ''; return; }
   let fila = null;
   try { const g = JSON.parse(sessionStorage.getItem('tc_det') || 'null'); if (g && g.clave === clave) fila = g; } catch { /* nada */ }
-  $app.innerHTML = encabezado({ titulo: TITULOS[seccion], sub: 'Detalle', atras: true }) + `<main id="det"><div class="esq" style="height:280px"></div></main>`;
+  $app.innerHTML = encabezado({ titulo: TITULOS[seccion], atras: true }) + `<main id="det"><div class="esq" style="height:280px"></div></main>`;
   let montos = null;
   try {
     const filtro = `seccion=eq.${seccion}&clave=eq.${encodeURIComponent(clave)}`;
@@ -421,21 +461,26 @@ async function pantallaDetalle(seccion, clave) {
   const cont = document.getElementById('det');
   if (!fila) { cont.innerHTML = '<div class="vacio">No se encontró este registro (pudo cambiar). Vuelve a la lista.</div>'; return; }
   const d = fila.datos || {}, r = resumen(seccion, d);
-  const kv = Object.entries(d).filter(([k]) => k !== 'items').map(([k, v]) => `<div class="k">${esc(etiqueta(k))}</div><div class="v">${esc(valor(v))}</div>`).join('');
-  const mkv = montos ? Object.entries(montos).filter(([k]) => k !== 'items').map(([k, v]) => `<div class="k">${esc(etiqueta(k))}</div><div class="v dinero">${esc(dinero(v))}</div>`).join('') : '';
+  const tiempo = lineaTiempo(seccion, d);
+  const dl = (campos, fmt = valor, cls = '') => `<dl>${campos.map(([k, v]) => `<dt>${esc(etiqueta(k))}</dt><dd class="${cls}">${esc(fmt(v))}</dd>`).join('')}</dl>`;
+  const enCabecera = new Set(['OT', 'ot', 'ItemEtiqueta', 'item', 'Estado', 'estado', 'Equipo', 'instrumento', 'Cliente', 'empresa', 'Empresa', 'CRM_Estado']);
+  const grupos = gruposDetalle(seccion, d).map(g => ({ ...g, campos: g.campos.filter(([k]) => !enCabecera.has(k)) })).filter(g => g.campos.length).map(g => `<section class="grupo"><h3>${esc(g.titulo)}</h3>${dl(g.campos)}</section>`).join('');
+  const mon = montos ? Object.entries(montos).filter(([k]) => k !== 'items') : [];
   const items = Array.isArray(d.items) ? d.items.map((it, i) => {
     const p = montos?.items?.[i]?.precio;
-    return `<div class="item"><div class="fila-top"><b>${esc(it.item_etiqueta ? `Ítem ${it.item_etiqueta} · ` : '')}${esc(it.equipo || '')}</b>
-        <span class="estado ${claseEstado(it.estado)}">${esc(it.estado || '')}</span></div>
-      <div class="chips">${[it.laboratorio, it.numero_certificado && `Cert. ${it.numero_certificado}`, it.fecha_calibracion && `Cal. ${it.fecha_calibracion}`,
-        it.fecha_entrega && `Entregado ${it.fecha_entrega}`, it.calibrador, p != null && dinero(p)].filter(Boolean).map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div></div>`;
+    const tono = tonoEstado(it.estado);
+    return `<div class="item"><div class="fila-1"><span class="ot">${esc(it.item_etiqueta ? `Ítem ${it.item_etiqueta}` : 'Ítem')}</span>
+        <span class="estado t-${tono}">${esc(it.estado || '')}</span></div>
+      <div class="fila-tit">${esc(it.equipo || '')}</div>
+      <div class="fila-meta">${[it.laboratorio, it.numero_certificado && `Cert. ${it.numero_certificado}`, it.fecha_calibracion && `Calibrado ${it.fecha_calibracion}`,
+        it.fecha_entrega && `Entregado ${it.fecha_entrega}`, it.calibrador, p != null && dinero(p)].filter(Boolean).map(c => `<span>${esc(c)}</span>`).join('')}</div></div>`;
   }).join('') : '';
-  cont.innerHTML = `<div class="det">
-      <div class="det-hd"><div class="fila-top"><b>${esc(r.titulo)}</b>${r.estado ? `<span class="estado ${claseEstado(r.estado)}">${esc(r.estado)}</span>` : ''}</div><div class="sub">${esc(r.sub)}</div></div>
-      <div class="kv">${kv}</div>
-      ${mkv ? `<div class="sec-t">Montos</div><div class="kv">${mkv}</div>` : ''}
-      ${items ? `<div class="sec-t">Ítems (${d.items.length})</div>${items}` : ''}
-    </div>`;
+  cont.innerHTML = `<div class="det-cab">${cabeceraFila(r)}<h2>${esc(r.titulo)}</h2>${r.cliente ? `<div class="fila-cli">${esc(r.cliente)}</div>` : ''}
+      ${tiempo.length ? `<ol class="tiempo">${tiempo.map(x => `<li class="${x.fecha ? 'hecho' : ''}"><b>${esc(x.t)}</b><span>${esc(x.fecha || 'Pendiente')}</span></li>`).join('')}</ol>` : ''}
+    </div>
+    ${items ? `<section class="grupo"><h3>Ítems (${d.items.length})</h3>${items}</section>` : ''}
+    ${grupos}
+    ${mon.length ? `<section class="grupo"><h3>Montos</h3>${dl(mon, dinero, 'dinero')}</section>` : ''}`;
 }
 
 // ------------------------------------------------------------------ arranque y rutas
