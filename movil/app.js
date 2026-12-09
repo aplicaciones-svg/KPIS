@@ -1,14 +1,14 @@
 // TC Consulta — app del celular (solo consulta). Diseño: docs/superpowers/specs/2026-12-09-app-movil-consulta-design.md
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR } from './logica.js';
+import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
 const $app = document.getElementById('app');
 const DIAS_SIN_USO = 30;
 const POR_PAGINA = 50;
-const LABS = ['Presión', 'Temperatura', 'Masa', 'Longitud', 'Humedad', 'Química', 'Electricidad', 'Fuerza', 'Volumen', 'Torque', 'Óptica'];
+let LABS = [];   // la MISMA lista del dashboard (/api/laboratorios), subida por la PC exportadora a movil_opciones
 const ROLES = { superusuario: 'Superusuario', administrador: 'Administrador', coordinador: 'Coordinador', coordinador_logistica: 'Coordinador logístico',
   cx: 'CX', certificaciones: 'Certificaciones', calidad: 'Calidad', ejecutiva: 'Ejecutiva', metrologo: 'Metrólogo' };
 
@@ -152,6 +152,25 @@ function encabezado({ titulo, sub = '', atras = false, acciones = '' }) {
 }
 
 // ------------------------------------------------------------------ inicio
+// Seguimiento: el número grande son los pendientes (sin certificar), no las ~23 000 filas del año.
+const ESTADO_INICIO = { seguimiento: 'pendientes' };
+const lugarActual = () => localStorage.getItem('tc_lugar') || '';
+
+function selectorLugar(id) {
+  const l = lugarActual();
+  return `<div class="seg" id="${id}" role="group" aria-label="Lugar de la OT">${['', ...LUGARES].map(v =>
+    `<button type="button" data-v="${v}" class="${v === l ? 'on' : ''}">${v || 'Todos'}</button>`).join('')}</div>`;
+}
+function alCambiarLugar(id, fn) {
+  document.getElementById(id).onclick = (e) => {
+    const v = e.target.dataset?.v;
+    if (v === undefined) return;
+    localStorage.setItem('tc_lugar', v);
+    document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    fn();
+  };
+}
+
 async function pantallaInicio() {
   const secciones = perfil.secciones || [];
   $app.innerHTML = encabezado({
@@ -159,6 +178,7 @@ async function pantallaInicio() {
     acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button><button class="ic" aria-label="Salir" id="out">${svg('salir')}</button>`,
   }) + `<main><div id="aviso"></div>
       <div class="saludo"><b>${saludo()}</b><div>¿Qué quieres revisar?</div></div>
+      ${selectorLugar('lugar-ini')}
       <div class="grid">${secciones.map(s => `
         <button class="card" style="--acento:${ACENTO[s]}" onclick="location.hash='#/s/${s}'">
           <div class="ico">${svg(s)}</div><h2>${esc(TITULOS[s])}</h2>
@@ -166,34 +186,55 @@ async function pantallaInicio() {
         </button>`).join('')}</div></main>`;
   document.getElementById('out').onclick = async () => { if (await confirmar('¿Cerrar sesión en este celular?', 'Cerrar sesión')) salir(); };
   document.getElementById('rec').onclick = () => pantallaInicio();
+  alCambiarLugar('lugar-ini', () => cargarInicio(secciones));
+  await cargarInicio(secciones);
+}
 
+async function cargarInicio(secciones) {
+  const lugar = lugarActual();
+  const contar = (s, estado) => rest(`movil_filas?${consultaFilas({ seccion: s, filtros: filtrosConsulta(s, { lugar, estado }), cuantos: 1 })}`, { contar: true });
+  secciones.forEach(s => { document.getElementById(`n-${s}`).textContent = '…'; });
+  const claveCache = `tc_inicio_${lugar || 'todos'}`;
   let datos;
   try {
     const [estado, ...conteos] = await Promise.all([
       rest('movil_estado?select=seccion,actualizado'),
-      ...secciones.map(s => rest(`movil_filas?seccion=eq.${s}&select=clave&limit=1`, { contar: true })),
-      secciones.includes('equipos') ? rest(`movil_filas?seccion=eq.equipos&datos->>Estado=eq.${encodeURIComponent('Por Calibrar')}&select=clave&limit=1`, { contar: true }) : null,
+      ...secciones.map(s => contar(s, ESTADO_INICIO[s] || '')),
+      secciones.includes('equipos') ? contar('equipos', 'Por Calibrar') : null,
     ]);
     const act = Object.fromEntries((estado.data || []).map(e => [e.seccion, e.actualizado]));
     const porCal = conteos.pop();
     datos = { act, total: Object.fromEntries(secciones.map((s, i) => [s, conteos[i].total])), porCal: porCal?.total ?? null };
-    guardar('tc_inicio', datos);
+    guardar(claveCache, datos);
+    document.getElementById('aviso').innerHTML = '';
   } catch (err) {
     if (err instanceof SinSesion) return salir('Tu sesión venció. Vuelve a entrar.');
-    const c = leer('tc_inicio');
+    const c = leer(claveCache);
     if (!c) { document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión. Intenta de nuevo en un momento.</div>`; return; }
     datos = c.v;
     document.getElementById('aviso').innerHTML = `<div class="aviso">Sin conexión · datos de las ${hora(c.t)}</div>`;
   }
   secciones.forEach(s => {
     const n = datos.total[s];
-    const extra = s === 'equipos' && datos.porCal != null ? `<small>${datos.porCal.toLocaleString('es-PE')} por calibrar</small>` : '';
+    const extra = s === 'equipos' && datos.porCal != null ? `<small>${datos.porCal.toLocaleString('es-PE')} por calibrar</small>`
+      : s === 'seguimiento' ? '<small>pendientes</small>' : '';
     document.getElementById(`n-${s}`).innerHTML = `${n == null ? '—' : n.toLocaleString('es-PE')}${extra}`;
     const a = antiguedad(datos.act[s], new Date(), LIMITE_AMBAR[s]);
     const el = document.getElementById(`a-${s}`);
     el.className = 'act' + (a.ambar ? ' ambar' : '');
     el.innerHTML = `<span class="punto"></span>${esc(a.texto)}`;
   });
+}
+
+async function cargarLabs() {
+  try {
+    const r = await rest('movil_opciones?clave=eq.laboratorios&select=valores');
+    LABS = r.data?.[0]?.valores || [];
+    guardar('tc_labs', LABS);
+  } catch (err) {
+    if (err instanceof SinSesion) throw err;
+    LABS = leer('tc_labs')?.v || [];
+  }
 }
 
 function saludo() {
@@ -213,15 +254,23 @@ function claseEstado(t) {
 async function pantallaLista(seccion) {
   if (!(perfil.secciones || []).includes(seccion)) { location.hash = ''; return; }
   const conLab = (seccion === 'equipos' || seccion === 'seguimiento') && perfil.rol !== 'metrologo';
-  lista = { seccion, texto: lista?.seccion === seccion ? lista.texto : '', lab: lista?.seccion === seccion ? lista.lab : '', filas: [], total: 0 };
+  const mismo = lista?.seccion === seccion;
+  lista = { seccion, texto: mismo ? lista.texto : '', lab: mismo ? lista.lab : '', estado: mismo ? lista.estado : (ESTADO_INICIO[seccion] || ''), filas: [], total: 0 };
+  if (conLab && !LABS.length) { try { await cargarLabs(); } catch { return salir('Tu sesión venció. Vuelve a entrar.'); } }
+  const estados = FILTROS[seccion].estados;
   $app.innerHTML = encabezado({ titulo: TITULOS[seccion], atras: true, acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button>` }) + `
     <main><div class="buscar">
         <label class="campo">${svg('buscar')}<input id="q" type="search" placeholder="Buscar OT, cliente, equipo..." value="${esc(lista.texto)}" autocomplete="off"></label>
-        ${conLab ? `<select class="filtro" id="lab" aria-label="Laboratorio"><option value="">Todos los labs</option>${LABS.map(l => `<option ${l === lista.lab ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+      </div>
+      <div class="filtros">${selectorLugar('lugar-lista')}
+        <select class="filtro" id="estado" aria-label="Estado"><option value="">Todos los estados</option>${estados.map(o => `<option value="${esc(o.id)}" ${o.id === lista.estado ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}</select>
+        ${conLab && LABS.length ? `<select class="filtro" id="lab" aria-label="Laboratorio"><option value="">Todos los labs</option>${LABS.map(l => `<option ${l === lista.lab ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}
       </div><div id="aviso"></div><div class="conteo" id="conteo"></div><div id="filas"></div></main>`;
   let t;
   document.getElementById('q').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { lista.texto = e.target.value; cargarFilas(true); }, 350); });
   document.getElementById('lab')?.addEventListener('change', (e) => { lista.lab = e.target.value; cargarFilas(true); });
+  document.getElementById('estado').addEventListener('change', (e) => { lista.estado = e.target.value; cargarFilas(true); });
+  alCambiarLugar('lugar-lista', () => cargarFilas(true));
   document.getElementById('rec').onclick = () => cargarFilas(true);
   await cargarFilas(true);
 }
@@ -231,9 +280,9 @@ async function cargarFilas(desdeCero) {
   if (!cont) return;
   if (desdeCero) { L.filas = []; cont.innerHTML = '<div class="esq"></div>'.repeat(5); }
   const sinFiltro = !L.texto.trim() && !L.lab;
-  const claveCache = `tc_lista_${L.seccion}`;
+  const claveCache = `tc_lista_${L.seccion}_${lugarActual() || 'todos'}_${L.estado || 'todos'}`;
   try {
-    const r = await rest(`movil_filas?${consultaFilas({ seccion: L.seccion, texto: L.texto, laboratorio: L.lab, desde: L.filas.length, cuantos: POR_PAGINA })}`, { contar: true });
+    const r = await rest(`movil_filas?${consultaFilas({ seccion: L.seccion, texto: L.texto, laboratorio: L.lab, filtros: filtrosConsulta(L.seccion, { lugar: lugarActual(), estado: L.estado }), desde: L.filas.length, cuantos: POR_PAGINA })}`, { contar: true });
     if (L !== lista) return;
     L.filas = L.filas.concat(r.data);
     L.total = r.total ?? L.filas.length;
@@ -259,7 +308,7 @@ function pintarFilas() {
   document.getElementById('conteo').innerHTML = `<span>${L.total.toLocaleString('es-PE')} resultado${L.total === 1 ? '' : 's'}</span><span>Mostrando ${L.filas.length}</span>`;
   const cont = document.getElementById('filas');
   if (!L.filas.length) {
-    cont.innerHTML = `<div class="vacio">${L.texto || L.lab ? 'Nada coincide con tu búsqueda.' : 'No hay nada pendiente aquí. 🎉'}</div>`;
+    cont.innerHTML = `<div class="vacio">${L.texto || L.lab || L.estado || lugarActual() ? 'Nada coincide con los filtros elegidos.' : 'No hay nada pendiente aquí. 🎉'}</div>`;
     return;
   }
   cont.innerHTML = L.filas.map((f, i) => {
