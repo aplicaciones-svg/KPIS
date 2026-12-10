@@ -13,6 +13,12 @@ export const TITULOS = {
   facturacion: 'Facturación y cobranzas',
   solicitudes: 'Solicitudes de prioridad',
   limitaciones: 'Limitaciones de servicio',
+  // Paneles de indicadores (movil_paneles): mismos nombres que el menú del dashboard.
+  p_kpis: 'KPIs', p_insights: 'Insights', p_indicadores: 'Indicadores', p_produccion: 'Producción', p_ranking: 'Clasificación',
+  p_eficacia: 'Eficacia de prioridades', p_pendientes_anio: 'Gráfico de pendientes', p_objetivos: 'Objetivos',
+  p_crm: 'Supervisión CRM', p_proformas: 'Seguimiento de proformas', p_eficiencia: 'Eficiencia de ejecutivos',
+  p_estrategia: 'Estrategia comercial', p_perdidas: 'Pérdidas', p_crecimiento: 'Crecimiento', p_radar: 'Radar de oportunidades',
+  p_marketing: 'Marketing',
 };
 
 export function normalizar(t) {
@@ -25,7 +31,11 @@ export function usuarioACorreo(usuario) {
 
 // Minutos sin actualizar para marcar ámbar: 2 x frecuencia de subida + 10 (equipos/envío/recal 15 min, seguimiento 60).
 export const LIMITE_AMBAR = { equipos: 40, seguimiento: 130, envio: 40, recalibraciones: 40, prioridades: 40, mantenimientos: 70,
-  programaciones: 70, tareas: 40, salidas: 70, facturacion: 70, solicitudes: 40, limitaciones: 130 };
+  programaciones: 70, tareas: 40, salidas: 70, facturacion: 70, solicitudes: 40, limitaciones: 130,
+  // Paneles: el doble de su frecuencia de subida (movil_paneles.PANELES) más 10 min.
+  p_kpis: 40, p_produccion: 40, p_ranking: 40, p_insights: 250, p_indicadores: 250, p_eficacia: 130, p_pendientes_anio: 130,
+  p_crm: 130, p_proformas: 130, p_eficiencia: 130, p_objetivos: 490, p_estrategia: 490, p_perdidas: 490, p_crecimiento: 490,
+  p_radar: 490, p_marketing: 490 };
 
 export function antiguedad(iso, ahora = new Date(), limite = 60) {
   if (!iso) return { texto: 'Sin datos aún', ambar: true };
@@ -379,7 +389,11 @@ export function etiquetaLabs(sel) {
 // ---------------------------------------------------------------- navegación
 export const CORTO = { equipos: 'Equipos', seguimiento: 'Segui­miento', envio: 'Envío', recalibraciones: 'Recali­braciones', prioridades: 'Priori­dades',
   mantenimientos: 'Mante­nimientos', programaciones: 'Progra­maciones', tareas: 'Tareas', salidas: 'Salidas', facturacion: 'Factu­ración',
-  solicitudes: 'Solici­tudes', limitaciones: 'Limita­ciones' };
+  solicitudes: 'Solici­tudes', limitaciones: 'Limita­ciones',
+  p_kpis: 'KPIs', p_insights: 'Insights', p_indicadores: 'Indica­dores', p_produccion: 'Produc­ción', p_ranking: 'Clasifi­cación',
+  p_eficacia: 'Eficacia', p_pendientes_anio: 'Pen­dientes', p_objetivos: 'Obje­tivos', p_crm: 'CRM', p_proformas: 'Proformas',
+  p_eficiencia: 'Eficien­cia', p_estrategia: 'Estra­tegia', p_perdidas: 'Pérdidas', p_crecimiento: 'Creci­miento', p_radar: 'Radar',
+  p_marketing: 'Marke­ting' };
 
 // Áreas del menú "Secciones" (mismos nombres que el menú del dashboard).
 // Mismas áreas que el menú del dashboard.
@@ -389,7 +403,28 @@ export const AREAS = [
   { t: 'Certificados y salidas', secciones: ['envio', 'salidas'] },
   { t: 'Comercial', secciones: ['recalibraciones', 'solicitudes'] },
   { t: 'Facturación', secciones: ['facturacion'] },
+  { t: 'Indicadores', secciones: ['p_kpis', 'p_insights', 'p_indicadores', 'p_produccion', 'p_ranking', 'p_eficacia', 'p_pendientes_anio', 'p_objetivos'] },
+  { t: 'Análisis comercial', secciones: ['p_crm', 'p_proformas', 'p_eficiencia', 'p_estrategia', 'p_perdidas', 'p_crecimiento', 'p_radar', 'p_marketing'] },
 ];
+
+// Una opción del menú: lista (#/s/x) o panel de indicadores (#/p/x, guardado como p_x en los permisos).
+export const esPanel = (clave) => String(clave).startsWith('p_');
+export const enlace = (clave) => esPanel(clave) ? `#/p/${String(clave).slice(2)}` : `#/s/${clave}`;
+
+// Tabla de un panel: filtra por texto en cualquier columna (sin tildes ni mayúsculas).
+export function filtrarTabla(filas, texto) {
+  const p = palabras(texto);
+  if (!p.length) return filas;
+  return filas.filter(f => { const t = normalizar(f.join(' ')); return p.every(x => t.includes(x)); });
+}
+
+// Número de un panel con separador de miles; los no numéricos quedan como vienen.
+export function formatoValor(v, u = '') {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = typeof v === 'number' ? v : null;
+  const t = n === null ? String(v) : n.toLocaleString('es-PE', { maximumFractionDigits: 1 });
+  return u === '%' ? `${t} %` : (u ? `${t} ${u}` : t);
+}
 
 // Ruta visible (migas de pan): cada nivel anterior se puede tocar para saltar directo.
 export function migas(hash, extra = {}) {
@@ -405,6 +440,7 @@ export function migas(hash, extra = {}) {
   if (h === '#/buscar') return [ini, { t: 'Buscar', h: null }];
   if (h === '#/secciones') return [ini, { t: 'Secciones', h: null }];
   if (h === '#/seguidas') return [ini, { t: 'Seguidas', h: null }];
+  if ((m = h.match(/^#\/p\/(\w+)$/))) return [ini, { t: CORTO['p_' + m[1]] || m[1], h: null }];
   return [];
 }
 
