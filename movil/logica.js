@@ -5,6 +5,7 @@ export const TITULOS = {
   seguimiento: 'Seguimiento general',
   envio: 'Envío de certificados',
   recalibraciones: 'Recalibraciones',
+  prioridades: 'Prioridades',
 };
 
 export function normalizar(t) {
@@ -16,7 +17,7 @@ export function usuarioACorreo(usuario) {
 }
 
 // Minutos sin actualizar para marcar ámbar: 2 x frecuencia de subida + 10 (equipos/envío/recal 15 min, seguimiento 60).
-export const LIMITE_AMBAR = { equipos: 40, seguimiento: 130, envio: 40, recalibraciones: 40 };
+export const LIMITE_AMBAR = { equipos: 40, seguimiento: 130, envio: 40, recalibraciones: 40, prioridades: 40 };
 
 export function antiguedad(iso, ahora = new Date(), limite = 60) {
   if (!iso) return { texto: 'Sin datos aún', ambar: true };
@@ -39,7 +40,7 @@ export function filtrar(filas, texto, campos) {
   });
 }
 
-export function consultaFilas({ seccion, texto = '', laboratorio = '', filtros = [], desde = 0, cuantos = 50 }) {
+export function consultaFilas({ seccion, texto = '', laboratorio = '', filtros = [], orden = 'antiguos', desde = 0, cuantos = 50 }) {
   const p = new URLSearchParams();
   p.set('select', 'clave,datos');
   p.set('seccion', `eq.${seccion}`);
@@ -49,7 +50,7 @@ export function consultaFilas({ seccion, texto = '', laboratorio = '', filtros =
   if (labs.length === 1) p.set('laboratorio_norm', `eq.${labs[0]}`);
   else if (labs.length > 1) p.set('laboratorio_norm', `in.(${labs.map(l => `"${l.replace(/"/g, '')}"`).join(',')})`);
   for (const [k, v] of filtros) p.append(k, v);
-  p.set('order', 'orden.desc,clave.asc');
+  p.set('order', orden === 'recientes' ? 'orden.asc,clave.asc' : 'orden.desc,clave.asc');   // orden = días: mayor = más antiguo
   p.set('offset', String(desde));
   p.set('limit', String(cuantos));
   return p.toString();
@@ -61,8 +62,8 @@ const _dias = n => (n || n === 0) && n !== '' ? `${n} día${Number(n) === 1 ? ''
 export function tonoEstado(t) {
   const s = normalizar(t);
   if (!s) return '';
-  if (/anula|rechazad|no se pudo/.test(s)) return 'bad';
-  if (/^enviado|certificado$|calibrado y cert|cierre total|\d+ enviados?$/.test(s)) return 'ok';
+  if (/anula|rechazad|no se pudo|estancad/.test(s)) return 'bad';
+  if (/^enviado|certificado$|calibrado y cert|cierre total|completado|\d+ enviados?$/.test(s)) return 'ok';
   if (/pendiente|^por |pago|sin gestion|sin certificado|por enviar/.test(s)) return 'warn';
   return 'info';
 }
@@ -83,6 +84,10 @@ export function resumen(seccion, d) {
     r = { titulo: d.empresa || `OT ${d.ot}`, ot: d.ot, item: '', cliente: d.ejecutivo,
       estado: pend ? `${pend} de ${items.length} por enviar` : `${items.length} enviado${items.length === 1 ? '' : 's'}`,
       chips: [d.proforma_numero ? `Proforma ${d.proforma_numero}` : '', _dias(d.dias_transcurridos)] };
+  } else if (seccion === 'prioridades') {
+    const para = _fecha(d.FechaSolicitada);
+    r = { titulo: d.Instrumento || 'Ítem', ot: d.OT, item: d.Item, cliente: d.Empresa, estado: d.Estado || '',
+      chips: [d.Laboratorio, d.Ejecutiva, d.Express === true ? 'Express' : '', para ? `Para el ${para}` : ''] };
   } else {
     r = { titulo: d.Empresa || 'Cliente', ot: '', item: '', cliente: d.Ejecutiva, estado: d.CRM_Estado || 'Sin gestión',
       chips: [d.TotalHistorico ? `${d.TotalHistorico} equipos` : '', d.UltimaFecha ? `Última ${d.UltimaFecha}` : '',
@@ -99,6 +104,7 @@ export const DESGLOSE = {
   seguimiento: ['pendientes', 'Certificado', 'Anulado'],
   envio: ['lab', 'sincert', 'listo', 'pago'],
   recalibraciones: ['sin', 'Pendiente', 'Contactado', 'Cierre Parcial', 'Cierre Total', 'Rechazado'],
+  prioridades: ['Estancado', 'En Proceso', 'Completado'],
 };
 
 const _fecha = (v) => {
@@ -114,6 +120,8 @@ const TIEMPO = {
     ['Salida', 'fecha_salida'], ['Pago', 'fecha_pagado']],
   envio: [['Ingreso', 'fecha_ingreso'], ['Aceptación', 'fecha_acepta']],
   recalibraciones: [],
+  prioridades: [['Ingreso', 'FechaIngreso'], ['Calibración', 'FechaCalibracion'], ['Certificación', 'FechaCertificacion'],
+    ['Envío', 'FechaEnvio'], ['Salida', 'FechaSalida']],
 };
 export function lineaTiempo(seccion, d) {
   return (TIEMPO[seccion] || []).map(([t, k]) => ({ t, fecha: _fecha((d || {})[k]) }));
@@ -126,10 +134,12 @@ const GRUPOS = {
     ['Personas', ['empresa', 'ejecutiva', 'metrologo', 'certifica']], ['Comercial', ['pagado', 'numero_factura', 'anulado', 'motivo_anulado']],
     ['Notas', ['observacion_item']]],
   envio: [['Orden', ['ot', 'proforma_numero', 'lugar_ot', 'dias_transcurridos']], ['Personas', ['empresa', 'ejecutivo']]],
+  prioridades: [['Prioridad', ['OT', 'Item', 'Instrumento', 'Laboratorio', 'Estado', 'Express', 'Origen', 'FechaSolicitada']],
+    ['Personas', ['Empresa', 'Ejecutiva']]],
   recalibraciones: [['Cliente', ['Empresa', 'Ejecutiva', 'TotalHistorico', 'UltimaFecha', 'Avance', 'breakdown']],
     ['Gestión', ['CRM_Estado', 'CRM_UltimoContacto', 'CRM_ProximoSeguimiento', 'TransferidoDe']]],
 };
-const _OCULTOS = new Set(['items', 'lugar_vista']);
+const _OCULTOS = new Set(['items', 'lugar_vista', 'FechaIngresoISO']);
 export function gruposDetalle(seccion, d) {
   d = d || {};
   const enTiempo = new Set((TIEMPO[seccion] || []).map(x => x[1]));
@@ -173,6 +183,15 @@ export const FILTROS = {
       { id: 'pago', t: 'Pendientes de pago', p: 'datos->items', v: _cs('Pendiente de Pago') },
     ],
   },
+  prioridades: {
+    lugar: null,
+    estados: [
+      { id: 'activas', t: 'Activas (en proceso o estancadas)', p: 'datos->>Estado', v: 'in.(En Proceso,Estancado)' },
+      { id: 'Estancado', t: 'Estancadas', p: 'datos->>Estado', v: 'eq.Estancado' },
+      { id: 'En Proceso', t: 'En proceso', p: 'datos->>Estado', v: 'eq.En Proceso' },
+      { id: 'Completado', t: 'Completadas', p: 'datos->>Estado', v: 'eq.Completado' },
+    ],
+  },
   recalibraciones: {
     lugar: 'datos->>lugar_vista', lugarSiempre: true,   // se sube una vista por lugar (Todos/Laboratorio/Campo)
     estados: [
@@ -186,15 +205,84 @@ export const FILTROS = {
   },
 };
 
-export function filtrosConsulta(seccion, { lugar = '', estado = '' } = {}) {
+// Campo del metrólogo y de "urgente" por sección; secciones cuyo 'orden' son días (para el filtro de atrasados).
+const CAMPO_METROLOGO = { equipos: 'Metrologo', seguimiento: 'metrologo' };
+const CAMPO_URGENTE = { equipos: 'is_urgente' };
+const ORDEN_ES_DIAS = new Set(['equipos', 'seguimiento', 'envio', 'prioridades']);
+export const TIENE_FILTRO = {
+  metrologo: (s) => s in CAMPO_METROLOGO, urgente: (s) => s in CAMPO_URGENTE, atraso: (s) => ORDEN_ES_DIAS.has(s),
+};
+
+export function filtrosConsulta(seccion, { lugar = '', estado = '', ejecutiva = '', metrologo = '', urgente = false, atrasoMin = 0 } = {}) {
   const f = FILTROS[seccion];
   if (!f) return [];
   const out = [];
-  if (LUGARES.includes(lugar)) out.push([f.lugar, `eq.${lugar}`]);
+  if (f.lugar && LUGARES.includes(lugar)) out.push([f.lugar, `eq.${lugar}`]);
   else if (f.lugarSiempre) out.push([f.lugar, 'eq.Todos']);
   const e = f.estados.find(o => o.id === estado);
   if (e) out.push([e.p, e.v]);
+  if (ejecutiva) out.push(['ejecutiva_norm', `eq.${normalizar(ejecutiva)}`]);
+  if (metrologo && CAMPO_METROLOGO[seccion]) out.push([`datos->>${CAMPO_METROLOGO[seccion]}`, `eq.${metrologo}`]);
+  if (urgente && CAMPO_URGENTE[seccion]) out.push([`datos->>${CAMPO_URGENTE[seccion]}`, 'eq.true']);
+  if (atrasoMin > 0 && ORDEN_ES_DIAS.has(seccion)) out.push(['orden', `gte.${Number(atrasoMin)}`]);
   return out;
+}
+
+// Días de atraso a destacar (0 = no destacar): más de LIMITE_ATRASO días.
+const LIMITE_ATRASO = { equipos: 15, seguimiento: 15, envio: 10, prioridades: 3 };
+const CAMPO_DIAS = { equipos: 'DiasEnCola', seguimiento: 'dias_en_proceso', envio: 'dias_transcurridos' };
+export function atraso(seccion, d) {
+  const n = Number((d || {})[CAMPO_DIAS[seccion]]);
+  return LIMITE_ATRASO[seccion] && Number.isFinite(n) && n > LIMITE_ATRASO[seccion] ? n : 0;
+}
+
+// Búsqueda en todas las secciones permitidas a la vez.
+export function consultaGlobal({ texto, secciones, cuantos = 60 }) {
+  const ps = palabras(texto);
+  if (!ps.length) return null;
+  const p = new URLSearchParams();
+  p.set('select', 'seccion,clave,datos');
+  p.set('seccion', `in.(${secciones.join(',')})`);
+  p.set('and', `(${ps.map(w => `texto.ilike.*${w}*`).join(',')})`);
+  p.set('order', 'seccion.asc,orden.desc');
+  p.set('limit', String(cuantos));
+  return p.toString();
+}
+
+// Todo lo de una OT exacta, en todas las secciones (equipos/prioridades usan 'OT'; seguimiento/envío 'ot').
+export const CAMPO_OT = ['OT', 'ot'];
+export const limpiarOT = (ot) => String(ot ?? '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+export function consultaOT(ot, secciones) {
+  const o = limpiarOT(ot);
+  const p = new URLSearchParams();
+  p.set('select', 'seccion,clave,datos');
+  p.set('seccion', `in.(${secciones.join(',')})`);
+  p.set('or', `(${CAMPO_OT.map(c => `datos->>${c}.eq.${o}`).join(',')})`);
+  p.set('order', 'seccion.asc,clave.asc');
+  p.set('limit', '300');
+  return p.toString();
+}
+
+// Indicadores del día (seguimiento trae las fechas en formato AAAA-MM-DD).
+export function consultaHoy(campo, hoy = new Date()) {
+  const iso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  const p = new URLSearchParams();
+  p.set('select', 'clave');
+  p.set('seccion', 'eq.seguimiento');
+  p.set(`datos->>${campo}`, `eq.${iso}`);
+  p.set('limit', '1');
+  return p.toString();
+}
+
+// Texto para compartir por WhatsApp: qué es, en qué va y sus fechas.
+export function textoCompartir(seccion, d) {
+  const r = resumen(seccion, d);
+  const cab = [r.ot ? `OT ${r.ot}` : '', r.item ? `ítem ${r.item}` : ''].filter(Boolean).join(', ');
+  const lineas = [`${cab ? cab + ': ' : ''}${r.titulo}`];
+  if (r.cliente) lineas.push(r.cliente);
+  if (r.estado) lineas.push(`Estado: ${r.estado}`);
+  for (const x of lineaTiempo(seccion, d)) lineas.push(`${x.t}: ${x.fecha || 'pendiente'}`);
+  return lineas.join('\n');
 }
 
 export function etiquetaLabs(sel) {
