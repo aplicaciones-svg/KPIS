@@ -39,6 +39,7 @@ const SVG = {
   facturacion: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   solicitudes: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
   limitaciones: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  mas: '<path d="M12 5v14M5 12h14"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', cerrar: '<path d="M18 6 6 18M6 6l12 12"/>', reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 // Color de cada tramo de la barra del inicio (mismo orden que DESGLOSE).
@@ -207,6 +208,7 @@ function encabezado({ titulo, sub = '', atras = false, menu = false, acciones = 
       ${atras ? `<button class="ic" aria-label="Atrás" id="volver">${svg('atras')}</button>` : ''}
       ${menu ? `<button class="ic" aria-label="Abrir menú" id="abrir-menu">${svg('menu')}</button>` : ''}
       <h1>${esc(titulo)}${sub ? `<small>${esc(sub)}</small>` : ''}</h1>${acciones}
+      <a class="ic" href="#/" aria-label="Ir al inicio">${svg('inicio')}</a>
     </div><nav class="migas" id="migas" aria-label="Ubicación"></nav></header>`;
 }
 
@@ -310,38 +312,85 @@ function alCambiarLugar(id, fn) {
   };
 }
 
+// ---------------------------------------------------------------- inicio (estilo billetera: 12 botones, el 12 = Ver todo)
+const ORDEN_BOTONES = ['equipos', 'prioridades', 'tareas', 'seguimiento', 'envio', 'salidas', 'facturacion', 'recalibraciones',
+  'solicitudes', 'mantenimientos', 'programaciones', 'limitaciones'];
+const COLOR_AREA = {};
+[['Operaciones', '#2457C5'], ['Seguimiento', '#0E7C86'], ['Certificados y salidas', '#12805C'], ['Comercial', '#B26A00'], ['Facturación', '#7A4FB5']]
+  .forEach(([a, c]) => (AREAS.find(x => x.t === a)?.secciones || []).forEach(s => { COLOR_AREA[s] = c; }));
+const EXTRAS = { buscar: ['buscar', 'Buscar OT', '#/buscar', '#0B5CAD'], seguidas: ['estrella', 'OT seguidas', '#/seguidas', '#B26A00'],
+  recientes: ['reloj', 'Búsquedas recientes', '#/buscar', '#6B7A90'] };
+
+function boton(clave) {
+  const [ic, t, h, c] = EXTRAS[clave] || [clave, CORTO[clave], `#/s/${clave}`, COLOR_AREA[clave] || 'var(--accion)'];
+  return `<a href="${h}" class="boton"><span class="bot-ic" style="--c:${c}">${svg(ic)}<em id="b-${clave}" hidden></em></span><span>${esc(t)}</span></a>`;
+}
+
 async function pantallaInicio() {
   const mias = perfil.secciones || [];
   const secciones = RESUMEN_INICIO.filter(x => mias.includes(x));
-  const accesos = [...ACCESOS_INICIO.filter(x => mias.includes(x)).map(x => [x, CORTO[x], `#/s/${x}`]), ['estrella', 'Seguidas', '#/seguidas'], ['secciones', 'Todo', '#/secciones']];
-  $app.innerHTML = encabezado({
-    titulo: 'TC Consulta', sub: `${perfil.usuario}, ${ROLES[perfil.rol] || perfil.rol}`, menu: true,
-    acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button>`,
-  }) + `<main><div id="aviso"></div>
-      <section class="hero" aria-label="Resumen de hoy"><div class="hero-cab"><h2>${saludo()}</h2><span>${new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
-        <div id="hoy"></div></section>
-      <section class="accesos" aria-label="Accesos">${accesos.map(([ic, t, h]) => `<a href="${h}" class="acceso">
-        <span class="acc-ic">${svg(ic)}<em id="b-${ic}" hidden></em></span><span>${esc(t)}</span></a>`).join('')}</section>
-      <section class="movs"><div class="sec-cab"><h3>Movimientos</h3><span>Hoy y ayer</span></div><div id="movs"><div class="esq" style="height:60px"></div></div></section>
-      <div class="sec-cab"><h3>Resumen por sección</h3></div>
-      <div class="ini-lugar">${selectorLugar('lugar-ini')}</div>
-      ${secciones.map(s => `<section class="medidor" id="m-${s}">
-        <button class="med-cab" onclick="location.hash='#/s/${s}'">${svg(s)}<b>${esc(TITULOS[s])}</b><span class="ver">Ver lista</span></button>
-        <div class="med-num"><strong id="n-${s}">—</strong><span>${EXPLICA[s]}</span></div>
-        <div id="d-${s}"></div>
-        <div class="med-pie" id="a-${s}"><span class="punto"></span>Cargando...</div>
-      </section>`).join('')}</main>`;
+  const disponibles = ORDEN_BOTONES.filter(x => mias.includes(x));
+  const once = [...disponibles, 'buscar', 'seguidas'].slice(0, 11);
+  const ini = (perfil.usuario || '?').split(/[._\s-]+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+  $app.innerHTML = `<div class="ini-top">
+      <header class="ini-hd"><button class="avatar-btn" id="abrir-menu" aria-label="Abrir menú"><span class="avatar">${esc(ini)}</span></button>
+        <div class="ini-hola"><b>Hola, ${esc(perfil.usuario)}</b><small>${esc(ROLES[perfil.rol] || perfil.rol)}</small></div>
+        <button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button></header>
+      <section class="botones" aria-label="Opciones">${once.map(boton).join('')}
+        <button type="button" class="boton" id="ver-todo"><span class="bot-ic bot-todo" style="--c:var(--accion)">${svg('mas')}</span><span>Ver todo</span></button></section>
+    </div>
+    <main class="ini-main"><div id="aviso"></div>
+      <section class="tarjeta">
+        <details class="despl" open><summary>${svg('reloj')}<span>Resumen de hoy</span><small id="hoy-res"></small></summary><div id="hoy"></div></details>
+        ${secciones.includes('seguimiento') ? `<details class="despl" id="d-movs"><summary>${svg('seguimiento')}<span>Mostrar movimientos</span><small>hoy y ayer</small></summary><div id="movs"></div></details>` : ''}
+        <details class="despl"><summary>${svg('secciones')}<span>Resumen por sección</span><small>${secciones.length} secciones</small></summary>
+          <div class="ini-lugar">${selectorLugar('lugar-ini')}</div>
+          ${secciones.map(s => `<section class="medidor" id="m-${s}">
+            <button class="med-cab" onclick="location.hash='#/s/${s}'">${svg(s)}<b>${esc(TITULOS[s])}</b><span class="ver">Ver lista</span></button>
+            <div class="med-num"><strong id="n-${s}">—</strong><span>${EXPLICA[s]}</span></div>
+            <div id="d-${s}"></div>
+            <div class="med-pie" id="a-${s}"><span class="punto"></span>Cargando...</div>
+          </section>`).join('')}
+        </details>
+        <div class="acciones-ini"><a class="btn-sec" href="#/seguidas">${svg('estrella')}OT seguidas</a><a class="btn-pri" href="#/buscar">${svg('buscar')}Buscar OT</a></div>
+      </section>
+    </main>`;
   document.getElementById('abrir-menu').onclick = abrirMenu;
+  document.getElementById('ver-todo').onclick = verTodo;
   document.getElementById('rec').onclick = () => pantallaInicio();
   alCambiarLugar('lugar-ini', () => cargarInicio(secciones));
-  const ns = seguidas().length, bs = document.getElementById('b-estrella');
-  if (ns) { bs.textContent = ns; bs.hidden = false; }
-  if (secciones.includes('seguimiento')) { cargarHoy(); cargarMovimientos(); } else document.querySelector('.movs').remove();
-  if (mias.includes('tareas')) {          // contador del acceso Tareas: pendientes
+  const ns = seguidas().length, bs = document.getElementById('b-seguidas');
+  if (ns && bs) { bs.textContent = ns; bs.hidden = false; }
+  const dm = document.getElementById('d-movs');
+  if (dm) dm.addEventListener('toggle', () => { if (dm.open && !dm.dataset.cargado) { dm.dataset.cargado = '1'; cargarMovimientos(); } });
+  if (secciones.includes('seguimiento')) cargarHoy(); else document.getElementById('hoy').innerHTML = '<div class="vacio chico">Sin datos del día para tu perfil.</div>';
+  if (mias.includes('tareas')) {
     rest(`movil_filas?${consultaFilas({ seccion: 'tareas', filtros: filtrosConsulta('tareas', { estado: 'pendientes' }), cuantos: 1 })}`, { contar: true })
       .then(r => { const b = document.getElementById('b-tareas'); if (b && r.total) { b.textContent = r.total > 999 ? '999+' : r.total; b.hidden = false; } }).catch(() => {});
   }
   await cargarInicio(secciones);
+}
+
+// "Ver todo": hoja desde abajo con pestañas por área y todas las opciones en cuadrícula.
+function verTodo() {
+  document.getElementById('ver-todo-hoja')?.remove();
+  const mias = new Set(perfil.secciones || []);
+  const grupos = [...AREAS.map(a => [a.t, a.secciones.filter(x => mias.has(x))]), ['Lo mío', ['buscar', 'seguidas', 'recientes']]].filter(([, l]) => l.length);
+  const h = document.createElement('div');
+  h.id = 'ver-todo-hoja'; h.className = 'hoja-fondo';
+  const pintar = (cual) => {
+    const l = cual === 'Todo' ? grupos.flatMap(([, x]) => x) : (grupos.find(([t]) => t === cual)?.[1] || []);
+    h.innerHTML = `<div class="hoja hoja-alta" role="dialog" aria-modal="true" aria-label="Todas las opciones"><span class="asa"></span>
+      <div class="chips-area">${['Todo', ...grupos.map(([t]) => t)].map(t => `<button type="button" class="chip-area ${t === cual ? 'on' : ''}" data-area="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <div class="botones botones-hoja">${l.map(boton).join('')}</div></div>`;
+  };
+  pintar('Todo');
+  h.onclick = (e) => {
+    const a = e.target.closest('[data-area]');
+    if (a) { pintar(a.dataset.area); h.querySelector('.chip-area.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); return; }
+    if (e.target === h || e.target.closest('a')) h.remove();
+  };
+  document.body.appendChild(h);
 }
 
 // "Movimientos" (como los de una billetera): lo que se ingresó, calibró, certificó o salió hoy y ayer.
@@ -367,6 +416,8 @@ async function cargarHoy() {
     const n = await Promise.all(ind.map(([c]) => rest(`movil_filas?${consultaHoy(c)}`, { contar: true }).then(r => r.total ?? 0)));
     caja.innerHTML = `<div class="hoy-n">${ind.map(([, t], i) =>
       `<div><strong>${n[i].toLocaleString('es-PE')}</strong><span>${t}</span></div>`).join('')}</div>`;
+    const r = document.getElementById('hoy-res');
+    if (r) r.textContent = `${n[0].toLocaleString('es-PE')} ingresos, ${n[2].toLocaleString('es-PE')} certificados`;
   } catch { caja.innerHTML = ''; }
 }
 
@@ -857,7 +908,7 @@ function enrutar() {
   localStorage.setItem('tc_uso', String(Date.now()));
   const h = location.hash || '#/';
   registrarPantalla(h);
-  pintarBarra();
+  quitarBarra();                // sin barra fija: todo el alto para el contenido (inicio con botones, casa arriba)
   const restaura = /^#\/s\/\w+$/.test(h) && sessionStorage.getItem('tc_volver_lista');
   if (!restaura) window.scrollTo(0, 0);
   const listo = () => { pintarMigas(); const v = document.getElementById('volver'); if (v) v.onclick = volver; };
