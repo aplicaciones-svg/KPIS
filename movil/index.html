@@ -48,7 +48,7 @@ button,input,select{font:inherit;color:inherit}
 .ic:active{background:rgba(255,255,255,.16)}
 .ic svg{width:19px;height:19px}
 
-main{padding:14px 14px calc(28px + var(--safe-bot));max-width:720px;margin:0 auto}
+main{padding:14px 14px calc(92px + var(--safe-bot));max-width:720px;margin:0 auto}
 .aviso{padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:12px;border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);
   background:color-mix(in srgb,var(--warn) 10%,var(--sup));color:var(--tinta)}
 
@@ -112,6 +112,35 @@ main{padding:14px 14px calc(28px + var(--safe-bot));max-width:720px;margin:0 aut
 .mf .mf-chk{display:flex;align-items:center;gap:10px;font-size:14.5px;color:var(--tinta)}
 .mf-chk input{width:20px;height:20px;accent-color:var(--accion)}
 .atraso{color:var(--bad);font-weight:600}
+/* Navegación: ruta visible, barra inferior, menús */
+.migas{display:flex;align-items:center;gap:6px;max-width:720px;margin:6px auto 0;font-size:12.5px;color:#B7C4DB;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.migas[hidden]{display:none}
+.migas a{color:#DCE6F7;text-decoration:none;padding:3px 0}
+.migas a:active{text-decoration:underline}
+.migas span{color:#fff;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.migas i{font-style:normal;color:#7F93B5}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:repeat(4,1fr);background:var(--sup);
+  border-top:1px solid var(--linea);padding:6px 6px calc(6px + var(--safe-bot));box-shadow:0 -2px 10px rgba(22,41,74,.06)}
+.tabbar[hidden]{display:none}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:10px;color:var(--tenue);text-decoration:none;font-size:11.5px;font-weight:500}
+.tabbar a svg{width:22px;height:22px}
+.tabbar a.on{color:var(--accion)}
+.tabbar a.on svg{stroke-width:2.4}
+.tabbar a:active{background:var(--sup-2)}
+.lista-menu{background:var(--sup);border:1px solid var(--linea);border-radius:var(--r);box-shadow:var(--sombra);margin-bottom:14px;overflow:hidden}
+.lista-menu h3{margin:0;padding:11px 14px;font-size:13.5px;font-weight:600;color:var(--tinta-2);background:var(--sup-2);border-bottom:1px solid var(--linea-2)}
+.menu-fila{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--linea-2);color:var(--tinta);text-decoration:none}
+.menu-fila:last-child{border-bottom:0}
+.menu-fila:active{background:var(--sup-2)}
+.menu-fila > svg:first-child,.menu-fila a > svg{width:20px;height:20px;color:var(--accion);flex-shrink:0}
+.menu-fila span{flex:1;min-width:0}
+.menu-fila b{display:block;font-weight:600;font-size:14.5px}
+.menu-fila small{display:block;color:var(--tenue);font-size:12.5px}
+.menu-fila > svg:last-child{width:18px;height:18px;color:var(--tenue);flex-shrink:0}
+.menu-fila a{display:flex;align-items:center;gap:12px;flex:1;min-width:0;color:inherit;text-decoration:none}
+.quitar{width:40px;height:40px;border:0;background:transparent;color:var(--tenue);border-radius:8px;display:grid;place-items:center;cursor:pointer}
+.quitar svg{width:18px;height:18px}
+.quitar:active{background:var(--sup-2)}
 /* Lista */
 .buscar{position:sticky;top:calc(64px + var(--safe-top));z-index:4;background:var(--fondo);padding:0 0 10px}
 .campo{display:flex;align-items:center;gap:8px;background:var(--sup);border:1px solid var(--linea);border-radius:10px;padding:0 12px;min-width:0}
@@ -208,7 +237,7 @@ main{padding:14px 14px calc(28px + var(--safe-bot));max-width:720px;margin:0 aut
 .hoja-acc{display:flex;gap:10px;margin-top:14px}
 .hoja-acc .hoja-no{margin:0;width:auto;padding:13px 16px}
 .hoja-acc .btn{margin:0;flex:1}
-.toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-bot));transform:translateX(-50%);background:var(--marino);color:#fff;padding:10px 16px;border-radius:10px;font-size:13.5px;z-index:40;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-bot));transform:translateX(-50%);background:var(--marino);color:#fff;padding:10px 16px;border-radius:10px;font-size:13.5px;z-index:40;max-width:90vw}
 </style>
 </head>
 <body>
