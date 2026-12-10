@@ -322,3 +322,28 @@ export function recordarBusqueda(lista, q) {
   if (!v) return lista;
   return [v, ...(lista || []).filter(x => x.toLowerCase() !== v.toLowerCase())].slice(0, 8);
 }
+
+// ---------------------------------------------------------------- movimientos (inicio, estilo "movimientos" de una billetera)
+const _iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const EVENTOS = [['fecha_salida', 'Salió'], ['fecha_certificacion', 'Certificado'], ['fecha_calibracion', 'Calibrado'], ['fecha_ingreso', 'Ingresó']];
+
+export function consultaMovimientos(hoy = new Date()) {
+  const dias = [_iso(hoy), _iso(new Date(hoy.getTime() - 864e5))].join(',');
+  const p = new URLSearchParams();
+  p.set('select', 'clave,datos');
+  p.set('seccion', 'eq.seguimiento');
+  p.set('or', `(${EVENTOS.slice().reverse().map(([c]) => `datos->>${c}.in.(${dias})`).join(',')})`);
+  p.set('limit', '60');
+  return p.toString();
+}
+
+// [{t: 'Hoy'|'Ayer', eventos: [{tipo, ot, item, titulo, cliente, clave}]}]; dentro del día, lo más avanzado primero.
+export function eventosDia(filas, hoy = new Date()) {
+  const dias = [[_iso(hoy), 'Hoy'], [_iso(new Date(hoy.getTime() - 864e5)), 'Ayer']];
+  return dias.map(([iso, t]) => ({
+    t,
+    eventos: EVENTOS.flatMap(([campo, tipo]) => (filas || [])
+      .filter(f => String(f.datos?.[campo] || '').slice(0, 10) === iso)
+      .map(f => ({ tipo, ot: f.datos.ot, item: f.datos.item, titulo: f.datos.instrumento, cliente: f.datos.empresa, clave: f.clave }))),
+  })).filter(g => g.eventos.length);
+}
