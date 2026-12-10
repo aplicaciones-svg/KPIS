@@ -2,7 +2,7 @@
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
 import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs, tonoEstado, DESGLOSE, lineaTiempo, gruposDetalle,
-  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT } from './logica.js';
+  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
@@ -29,6 +29,9 @@ const SVG = {
   compartir: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
   ot: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
   filtros: '<path d="M4 6h16M7 12h10M10 18h4"/>',
+  inicio: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  secciones: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>', cerrar: '<path d="M18 6 6 18M6 6l12 12"/>', reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 // Color de cada tramo de la barra del inicio (mismo orden que DESGLOSE).
 const COLOR_TRAMO = {
@@ -99,6 +102,8 @@ async function rpc(fn) {
 }
 
 async function salir(motivo) {
+  quitarBarra();
+  sessionStorage.removeItem('tc_pila');
   try { await sb.auth.signOut(); } catch { /* sin red */ }
   perfil = null;
   Object.keys(localStorage).filter(k => k.startsWith('tc_')).forEach(k => localStorage.removeItem(k));
@@ -184,10 +189,57 @@ function pantallaCambioClave() {
 // ------------------------------------------------------------------ encabezado
 function encabezado({ titulo, sub = '', atras = false, acciones = '' }) {
   return `<header class="hd"><div class="hd-fila">
-      ${atras ? `<button class="ic" aria-label="Atrás" onclick="history.back()">${svg('atras')}</button>` : ''}
+      ${atras ? `<button class="ic" aria-label="Atrás" id="volver">${svg('atras')}</button>` : ''}
       <h1>${esc(titulo)}${sub ? `<small>${esc(sub)}</small>` : ''}</h1>${acciones}
-    </div></header>`;
+    </div><nav class="migas" id="migas" aria-label="Ubicación"></nav></header>`;
 }
+
+// ---------------------------------------------------------------- navegación
+// Pila propia de pantallas: "Atrás" vuelve a la anterior de la app; si se entró directo a una pantalla profunda
+// (enlace o recarga), "Atrás" lleva al inicio en vez de salir de la app.
+const pila = () => { try { return JSON.parse(sessionStorage.getItem('tc_pila') || '[]'); } catch { return []; } };
+function registrarPantalla(h) {
+  const p = pila();
+  if (p.length > 1 && p[p.length - 2] === h) p.pop();          // fue un "atrás"
+  else if (p[p.length - 1] !== h) p.push(h);
+  sessionStorage.setItem('tc_pila', JSON.stringify(p.slice(-30)));
+}
+function volver() {
+  if (pila().length > 1) history.back(); else location.hash = '#/';
+}
+let migasExtra = { h: '', extra: {} };      // lo que agregó la pantalla (p. ej. el número de OT del detalle)
+function pintarMigas(extra) {
+  const h = location.hash || '#/';
+  if (extra) migasExtra = { h, extra }; else extra = migasExtra.h === h ? migasExtra.extra : {};
+  const n = document.getElementById('migas');
+  if (!n) return;
+  const m = migas(h, extra);
+  n.innerHTML = m.map((x, i) => (x.h ? `<a href="${x.h}">${esc(x.t)}</a>` : `<span aria-current="page">${esc(x.t)}</span>`)
+    + (i < m.length - 1 ? '<i>›</i>' : '')).join('');
+  n.hidden = !m.length;
+}
+const PESTANAS = [['inicio', 'Inicio', '#/'], ['buscar', 'Buscar', '#/buscar'], ['secciones', 'Secciones', '#/secciones'], ['estrella', 'Seguidas', '#/seguidas']];
+function pestanaActiva(h) {
+  if (h.startsWith('#/buscar')) return '#/buscar';
+  if (h === '#/seguidas') return '#/seguidas';
+  if (h === '#/secciones' || h.startsWith('#/s/') || h.startsWith('#/ot/')) return '#/secciones';
+  return '#/';
+}
+function pintarBarra() {
+  let b = document.getElementById('tabbar');
+  if (!b) {
+    b = document.createElement('nav');
+    b.id = 'tabbar'; b.className = 'tabbar'; b.setAttribute('aria-label', 'Navegación principal');
+    b.innerHTML = PESTANAS.map(([ic, t, h]) => `<a href="${h}" data-h="${h}">${svg(ic)}<span>${t}</span></a>`).join('');
+    // Tocar la pestaña en la que ya estás vuelve a su pantalla principal (como en las apps nativas).
+    b.onclick = (e) => { const a = e.target.closest('a'); if (a && pestanaActiva(location.hash || '#/') === a.dataset.h && location.hash !== a.dataset.h) { e.preventDefault(); location.hash = a.dataset.h; } };
+    document.body.appendChild(b);
+  }
+  const act = pestanaActiva(location.hash || '#/');
+  b.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.h === act));
+  b.hidden = false;
+}
+function quitarBarra() { const b = document.getElementById('tabbar'); if (b) b.hidden = true; }
 
 // ------------------------------------------------------------------ inicio
 // Seguimiento: el número grande son los pendientes (sin certificar), no las ~23 000 filas del año.
@@ -233,7 +285,7 @@ async function pantallaInicio() {
   document.getElementById('bt').onsubmit = (e) => {
     e.preventDefault();
     const q = document.getElementById('btq').value.trim();
-    if (q) location.hash = `#/buscar/${encodeURIComponent(q)}`;
+    if (q) irABuscar(q);
   };
   pintarSeguidas();
   if (secciones.includes('seguimiento')) cargarHoy();
@@ -416,10 +468,13 @@ async function pantallaLista(seccion) {
   if (!(perfil.secciones || []).includes(seccion)) { location.hash = ''; return; }
   const conLab = (seccion === 'equipos' || seccion === 'seguimiento') && perfil.rol !== 'metrologo';
   const mismo = lista?.seccion === seccion;
+  const restaurar = mismo && sessionStorage.getItem('tc_volver_lista') === seccion && lista.filas.length > 0;
+  sessionStorage.removeItem('tc_volver_lista');
   const desdeInicio = sessionStorage.getItem('tc_estado_ini');
   const textoIni = sessionStorage.getItem('tc_texto_ini');
   sessionStorage.removeItem('tc_estado_ini');
   sessionStorage.removeItem('tc_texto_ini');
+  const previa = restaurar ? lista : null;
   lista = { seccion, texto: textoIni ?? (mismo ? lista.texto : ''), estado: desdeInicio ?? (mismo ? lista.estado : (ESTADO_INICIO[seccion] || '')),
     extra: mismo ? lista.extra : { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: 'antiguos' }, filas: [], total: 0 };
   if (!OPC.cargadas) await cargarOpciones();
@@ -452,6 +507,12 @@ async function pantallaLista(seccion) {
   document.getElementById('masf').classList.toggle('activo', cuantosExtra() > 0);
   if (FILTROS[seccion].lugar) alCambiarLugar('lugar-lista', () => cargarFilas(true));
   document.getElementById('rec').onclick = () => cargarFilas(true);
+  if (previa) {                         // vuelve del detalle: misma lista, mismos resultados, misma posición
+    lista.filas = previa.filas; lista.total = previa.total;
+    pintarFilas();
+    window.scrollTo(0, previa.scroll || 0);
+    return;
+  }
   await cargarFilas(true);
 }
 
@@ -521,6 +582,8 @@ function pintarFilas() {
   cont.querySelectorAll('.fila').forEach(b => b.onclick = () => {
     const f = L.filas[Number(b.dataset.i)];
     sessionStorage.setItem('tc_det', JSON.stringify(f));
+    L.scroll = window.scrollY;
+    sessionStorage.setItem('tc_volver_lista', L.seccion);
     location.hash = `#/s/${L.seccion}/${encodeURIComponent(f.clave)}`;
   });
   const mas = document.getElementById('mas');
@@ -572,6 +635,7 @@ async function pantallaDetalle(seccion, clave) {
   const cont = document.getElementById('det');
   if (!fila) { cont.innerHTML = '<div class="vacio">No se encontró este registro (pudo cambiar). Vuelve a la lista.</div>'; return; }
   const d = fila.datos || {}, r = resumen(seccion, d);
+  pintarMigas({ ot: r.ot ? limpiarOT(r.ot) : '' });
   const tiempo = lineaTiempo(seccion, d);
   const dl = (campos, fmt = valor, cls = '') => `<dl>${campos.map(([k, v]) => `<dt>${esc(etiqueta(k))}</dt><dd class="${cls}">${esc(fmt(v))}</dd>`).join('')}</dl>`;
   const enCabecera = new Set(['OT', 'ot', 'ItemEtiqueta', 'item', 'Estado', 'estado', 'Equipo', 'instrumento', 'Cliente', 'empresa', 'Empresa', 'CRM_Estado']);
@@ -637,11 +701,49 @@ function pintarAgrupado(cont, filas, vacio, totales = null, q = '') {
   });
 }
 
+const recientes = () => { try { return JSON.parse(localStorage.getItem('tc_busquedas') || '[]'); } catch { return []; } };
+function irABuscar(q) {
+  localStorage.setItem('tc_busquedas', JSON.stringify(recordarBusqueda(recientes(), q)));
+  location.hash = `#/buscar/${encodeURIComponent(q.trim())}`;
+}
+
+// Pestaña "Buscar" sin texto todavía: campo con el teclado abierto y búsquedas recientes.
+function pantallaBuscarInicio() {
+  const r = recientes();
+  $app.innerHTML = encabezado({ titulo: 'Buscar' }) + `<main>
+    <form class="buscar-todo" id="bt" role="search"><label class="campo">${svg('buscar')}<input id="btq" type="search" placeholder="OT, cliente o equipo" autocomplete="off" enterkeyhint="search"></label></form>
+    ${r.length ? `<section class="lista-menu"><h3>Búsquedas recientes</h3>${r.map(q => `<a class="menu-fila" href="#/buscar/${encodeURIComponent(q)}">${svg('reloj')}<span>${esc(q)}</span>${svg('chevron')}</a>`).join('')}</section>`
+      : '<div class="vacio">Busca por número de OT, nombre del cliente o tipo de equipo. Se busca en todas tus secciones a la vez.</div>'}
+  </main>`;
+  document.getElementById('bt').onsubmit = (e) => { e.preventDefault(); const v = document.getElementById('btq').value.trim(); if (v) irABuscar(v); };
+  setTimeout(() => document.getElementById('btq')?.focus(), 50);
+}
+
+// Pestaña "Secciones": todas las secciones por área, cada una con lo que muestra.
+function pantallaSecciones() {
+  const mias = new Set(perfil.secciones || []);
+  $app.innerHTML = encabezado({ titulo: 'Secciones' }) + `<main>${AREAS.map(a => {
+    const l = a.secciones.filter(x => mias.has(x));
+    return l.length ? `<section class="lista-menu"><h3>${esc(a.t)}</h3>${l.map(x => `<a class="menu-fila" href="#/s/${x}">${svg(x)}
+      <span><b>${esc(TITULOS[x])}</b><small>${esc(EXPLICA[x] || '')}</small></span>${svg('chevron')}</a>`).join('')}</section>` : '';
+  }).join('')}</main>`;
+}
+
+// Pestaña "Seguidas": las OT marcadas con estrella, con opción de dejar de seguir.
+function pantallaSeguidas() {
+  const l = seguidas();
+  $app.innerHTML = encabezado({ titulo: 'OT que sigues' }) + `<main>${l.length ? `<section class="lista-menu">${l.map(x => `<div class="menu-fila">
+      <a href="#/ot/${encodeURIComponent(x.ot)}">${svg('ot')}<span><b>OT ${esc(x.ot)}</b><small>${esc(x.cliente || '')}</small></span></a>
+      <button type="button" class="quitar" data-ot="${esc(x.ot)}" aria-label="Dejar de seguir OT ${esc(x.ot)}">${svg('cerrar')}</button></div>`).join('')}</section>`
+    : '<div class="vacio">Aún no sigues ninguna OT. Abre un equipo o una OT y toca "Seguir OT" para tenerla siempre a mano aquí.</div>'}</main>`;
+  document.querySelectorAll('.quitar').forEach(b => b.onclick = () => { alternarSeguida(b.dataset.ot); pantallaSeguidas(); pintarMigas(); });
+}
+
 async function pantallaBuscar(q) {
   $app.innerHTML = encabezado({ titulo: 'Buscar en todo', atras: true }) + `<main>
     <form class="buscar-todo" id="bt" role="search"><label class="campo">${svg('buscar')}<input id="btq" type="search" value="${esc(q)}" autocomplete="off" enterkeyhint="search"></label></form>
     <div class="conteo" id="conteo"></div><div id="res"><div class="esq"></div><div class="esq"></div></div></main>`;
-  document.getElementById('bt').onsubmit = (e) => { e.preventDefault(); const v = document.getElementById('btq').value.trim(); if (v) location.hash = `#/buscar/${encodeURIComponent(v)}`; };
+  document.getElementById('bt').onsubmit = (e) => { e.preventDefault(); const v = document.getElementById('btq').value.trim(); if (v) irABuscar(v); };
   const secciones = perfil.secciones || [];
   if (!consultaGlobal({ texto: q, secciones })) { document.getElementById('res').innerHTML = ''; return; }
   try {
@@ -682,8 +784,24 @@ async function pantallaOT(ot) {
 // ------------------------------------------------------------------ arranque y rutas
 function enrutar() {
   if (!perfil) return;
-  if (perfil.debe_cambiar_clave) return pantallaCambioClave();
+  if (perfil.debe_cambiar_clave) { quitarBarra(); return pantallaCambioClave(); }
   localStorage.setItem('tc_uso', String(Date.now()));
+  const h = location.hash || '#/';
+  registrarPantalla(h);
+  pintarBarra();
+  const restaura = /^#\/s\/\w+$/.test(h) && sessionStorage.getItem('tc_volver_lista');
+  if (!restaura) window.scrollTo(0, 0);
+  const listo = () => { pintarMigas(); const v = document.getElementById('volver'); if (v) v.onclick = volver; };
+  const r = enrutarA(h);
+  listo();
+  Promise.resolve(r).then(() => { if ((location.hash || '#/') === h) listo(); });   // pantallas que cargan antes de dibujar
+  return r;
+}
+
+function enrutarA(h) {
+  if (h === '#/buscar') return pantallaBuscarInicio();
+  if (h === '#/secciones') return pantallaSecciones();
+  if (h === '#/seguidas') return pantallaSeguidas();
   const b = location.hash.match(/^#\/buscar\/(.+)$/);
   if (b) return pantallaBuscar(decodeURIComponent(b[1]));
   const o = location.hash.match(/^#\/ot\/(.+)$/);
