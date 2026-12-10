@@ -377,9 +377,9 @@ export function etiquetaLabs(sel) {
 }
 
 // ---------------------------------------------------------------- navegación
-export const CORTO = { equipos: 'Equipos', seguimiento: 'Seguimiento', envio: 'Envío', recalibraciones: 'Recalibraciones', prioridades: 'Prioridades',
-  mantenimientos: 'Mantenimientos', programaciones: 'Programaciones', tareas: 'Tareas', salidas: 'Salidas', facturacion: 'Facturación',
-  solicitudes: 'Solicitudes', limitaciones: 'Limitaciones' };
+export const CORTO = { equipos: 'Equipos', seguimiento: 'Segui­miento', envio: 'Envío', recalibraciones: 'Recali­braciones', prioridades: 'Priori­dades',
+  mantenimientos: 'Mante­nimientos', programaciones: 'Progra­maciones', tareas: 'Tareas', salidas: 'Salidas', facturacion: 'Factu­ración',
+  solicitudes: 'Solici­tudes', limitaciones: 'Limita­ciones' };
 
 // Áreas del menú "Secciones" (mismos nombres que el menú del dashboard).
 // Mismas áreas que el menú del dashboard.
