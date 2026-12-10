@@ -289,3 +289,36 @@ export function etiquetaLabs(sel) {
   if (!sel || !sel.length) return 'Todos los labs';
   return sel.length === 1 ? sel[0] : `${sel[0]} +${sel.length - 1}`;
 }
+
+// ---------------------------------------------------------------- navegación
+export const CORTO = { equipos: 'Equipos', seguimiento: 'Seguimiento', envio: 'Envío', recalibraciones: 'Recalibraciones', prioridades: 'Prioridades' };
+
+// Áreas del menú "Secciones" (mismos nombres que el menú del dashboard).
+export const AREAS = [
+  { t: 'Operaciones', secciones: ['equipos', 'prioridades', 'seguimiento'] },
+  { t: 'Certificados', secciones: ['envio'] },
+  { t: 'Comercial', secciones: ['recalibraciones'] },
+];
+
+// Ruta visible (migas de pan): cada nivel anterior se puede tocar para saltar directo.
+export function migas(hash, extra = {}) {
+  const h = String(hash || '');
+  const ini = { t: 'Inicio', h: '#/' };
+  let m;
+  if ((m = h.match(/^#\/s\/(\w+)\/(.+)$/))) {
+    return [ini, { t: CORTO[m[1]] || m[1], h: `#/s/${m[1]}` }, { t: extra.ot ? `OT ${extra.ot}` : 'Detalle', h: null }];
+  }
+  if ((m = h.match(/^#\/s\/(\w+)$/))) return [ini, { t: CORTO[m[1]] || m[1], h: null }];
+  if ((m = h.match(/^#\/ot\/(.+)$/))) return [ini, { t: `OT ${decodeURIComponent(m[1])}`, h: null }];
+  if ((m = h.match(/^#\/buscar\/(.+)$/))) return [ini, { t: 'Buscar', h: '#/buscar' }, { t: `“${decodeURIComponent(m[1])}”`, h: null }];
+  if (h === '#/buscar') return [ini, { t: 'Buscar', h: null }];
+  if (h === '#/secciones') return [ini, { t: 'Secciones', h: null }];
+  if (h === '#/seguidas') return [ini, { t: 'Seguidas', h: null }];
+  return [];
+}
+
+export function recordarBusqueda(lista, q) {
+  const v = String(q || '').trim();
+  if (!v) return lista;
+  return [v, ...(lista || []).filter(x => x.toLowerCase() !== v.toLowerCase())].slice(0, 8);
+}
