@@ -2,7 +2,7 @@
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
 import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs, tonoEstado, DESGLOSE, lineaTiempo, gruposDetalle,
-  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia } from './logica.js';
+  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia, esPanel, enlace, filtrarTabla, formatoValor } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
@@ -40,6 +40,23 @@ const SVG = {
   solicitudes: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
   limitaciones: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   mas: '<path d="M12 5v14M5 12h14"/>',
+  // Paneles de indicadores
+  p_kpis: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  p_insights: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+  p_indicadores: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  p_produccion: '<path d="M2 20h20"/><path d="M4 20V9l5 3V9l5 3V5h6v15"/>',
+  p_ranking: '<path d="M8 21h8M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  p_eficacia: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  p_pendientes_anio: '<rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="17" rx="1"/>',
+  p_objetivos: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/><circle cx="18" cy="18" r="3"/>',
+  p_crm: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  p_proformas: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 15 2 2 4-4"/>',
+  p_eficiencia: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+  p_estrategia: '<circle cx="12" cy="12" r="9"/><path d="m16 8-6 2-2 6 6-2z"/>',
+  p_perdidas: '<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
+  p_crecimiento: '<path d="M3 17l6-6 4 4 8-8"/><path d="M21 13V7h-6"/>',
+  p_radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/>',
+  p_marketing: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', cerrar: '<path d="M18 6 6 18M6 6l12 12"/>', reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 // Color de cada tramo de la barra del inicio (mismo orden que DESGLOSE).
@@ -271,7 +288,7 @@ function abrirMenu() {
     <nav class="menu-cuerpo">
       <a class="menu-item" href="#/">${svg('inicio')}<span>Inicio</span></a>
       ${AREAS.map(a => { const l = a.secciones.filter(x => mias.has(x)); return l.length ? `<h4>${esc(a.t)}</h4>${l.map(x =>
-        `<a class="menu-item" href="#/s/${x}">${svg(x)}<span>${esc(TITULOS[x])}</span></a>`).join('')}` : ''; }).join('')}
+        `<a class="menu-item" href="${enlace(x)}">${svg(x)}<span>${esc(TITULOS[x])}</span></a>`).join('')}` : ''; }).join('')}
       <h4>Lo mío</h4>
       <a class="menu-item" href="#/seguidas">${svg('estrella')}<span>OT que sigo</span><em>${seguidas().length || ''}</em></a>
       <a class="menu-item" href="#/buscar">${svg('reloj')}<span>Búsquedas recientes</span></a>
@@ -316,13 +333,14 @@ function alCambiarLugar(id, fn) {
 const ORDEN_BOTONES = ['equipos', 'prioridades', 'tareas', 'seguimiento', 'envio', 'salidas', 'facturacion', 'recalibraciones',
   'solicitudes', 'mantenimientos', 'programaciones', 'limitaciones'];
 const COLOR_AREA = {};
-[['Operaciones', '#2457C5'], ['Seguimiento', '#0E7C86'], ['Certificados y salidas', '#12805C'], ['Comercial', '#B26A00'], ['Facturación', '#7A4FB5']]
+[['Operaciones', '#2457C5'], ['Seguimiento', '#0E7C86'], ['Certificados y salidas', '#12805C'], ['Comercial', '#B26A00'], ['Facturación', '#7A4FB5'],
+  ['Indicadores', '#3B4FCF'], ['Análisis comercial', '#B4235A']]
   .forEach(([a, c]) => (AREAS.find(x => x.t === a)?.secciones || []).forEach(s => { COLOR_AREA[s] = c; }));
 const EXTRAS = { buscar: ['buscar', 'Buscar OT', '#/buscar', '#0B5CAD'], seguidas: ['estrella', 'OT seguidas', '#/seguidas', '#B26A00'],
   recientes: ['reloj', 'Búsquedas recientes', '#/buscar', '#6B7A90'] };
 
 function boton(clave) {
-  const [ic, t, h, c] = EXTRAS[clave] || [clave, CORTO[clave], `#/s/${clave}`, COLOR_AREA[clave] || 'var(--accion)'];
+  const [ic, t, h, c] = EXTRAS[clave] || [clave, CORTO[clave], enlace(clave), COLOR_AREA[clave] || 'var(--accion)'];
   return `<a href="${h}" class="boton"><span class="bot-ic" style="--c:${c}">${svg(ic)}<em id="b-${clave}" hidden></em></span><span>${esc(t)}</span></a>`;
 }
 
@@ -844,8 +862,8 @@ function pantallaSecciones() {
   const mias = new Set(perfil.secciones || []);
   $app.innerHTML = encabezado({ titulo: 'Secciones' }) + `<main>${AREAS.map(a => {
     const l = a.secciones.filter(x => mias.has(x));
-    return l.length ? `<section class="lista-menu"><h3>${esc(a.t)}</h3>${l.map(x => `<a class="menu-fila" href="#/s/${x}">${svg(x)}
-      <span><b>${esc(TITULOS[x])}</b><small>${esc(EXPLICA[x] || '')}</small></span>${svg('chevron')}</a>`).join('')}</section>` : '';
+    return l.length ? `<section class="lista-menu"><h3>${esc(a.t)}</h3>${l.map(x => `<a class="menu-fila" href="${enlace(x)}">${svg(x)}
+      <span><b>${esc(TITULOS[x])}</b><small>${esc(EXPLICA[x] || (esPanel(x) ? 'indicadores del dashboard' : ''))}</small></span>${svg('chevron')}</a>`).join('')}</section>` : '';
   }).join('')}</main>`;
 }
 
@@ -918,6 +936,87 @@ function enrutar() {
   return r;
 }
 
+// ---------------------------------------------------------------- paneles de indicadores (KPIs, CRM, Radar...)
+// Foto que sube la PC exportadora (movil_paneles): cifras, barras, tablas y notas. Los roles con montos leen la copia
+// 'reservado'; el resto, la 'publico' (sin dinero ni datos comerciales). Supabase vuelve a exigirlo por rol.
+const TABLA_PAG = 15;
+async function pantallaPanel(id) {
+  const clave = 'p_' + id;
+  if (!(perfil.secciones || []).includes(clave)) { location.hash = ''; return; }
+  $app.innerHTML = encabezado({ titulo: TITULOS[clave] || id, atras: true, acciones: `<button class="ic" aria-label="Actualizar" id="rec-p">${svg('recargar')}</button>` })
+    + `<main class="panel"><p class="act-lista" id="act-p"><span class="punto"></span>Cargando...</p><div id="cuerpo-p">${'<div class="esq"></div>'.repeat(4)}</div></main>`;
+  document.getElementById('rec-p').onclick = () => pantallaPanel(id);
+  const nivel = perfil.ve_reservado ? 'reservado' : 'publico';
+  const cache = 'tc_panel_' + clave;
+  let fila = null;
+  try {
+    const r = await rest(`movil_paneles?panel=eq.${id}&nivel=eq.${nivel}&select=datos,actualizado,error`);
+    fila = r.data?.[0] || null;
+    if (fila) guardar(cache, fila);
+  } catch (err) {
+    if (err instanceof SinSesion) return salir('Tu sesión venció. Vuelve a entrar.');
+    fila = leer(cache)?.v || null;
+  }
+  if ((location.hash || '') !== `#/p/${id}`) return;
+  const act = document.getElementById('act-p'), cuerpo = document.getElementById('cuerpo-p');
+  if (!fila) {
+    act.hidden = true;
+    cuerpo.innerHTML = '<div class="vacio">Este panel todavía no tiene datos. Se llena solo cuando la PC encargada del dashboard los sube.</div>';
+    return;
+  }
+  const a = antiguedad(fila.actualizado, new Date(), LIMITE_AMBAR[clave]);
+  act.className = 'act-lista' + (a.ambar ? ' ambar' : '');
+  act.innerHTML = `<span class="punto"></span>${esc(a.texto)}${a.ambar ? '. Puede no estar al día.' : ''}`;
+  const d = fila.datos || {};
+  const bloques = d.bloques || [];
+  cuerpo.innerHTML = (d.sub ? `<p class="p-sub">${esc(d.sub)}</p>` : '')
+    + (bloques.length ? bloques.map((b, i) => bloquePanel(b, i)).join('') : '<div class="vacio">Sin datos para mostrar.</div>');
+  cuerpo.querySelectorAll('[data-tabla]').forEach(t => activarTabla(t, bloques[Number(t.dataset.tabla)]));
+}
+
+function bloquePanel(b, i) {
+  const tit = b.titulo ? `<h3 class="p-tit">${esc(b.titulo)}</h3>` : '';
+  if (b.t === 'cifras') {
+    return `<section class="p-bloque">${tit}<div class="p-cifras">${b.items.map(c => `<div class="p-cifra ${c.tono ? 't-' + esc(c.tono) : ''}">
+      <strong>${esc(formatoValor(c.v, c.u))}</strong><span>${esc(c.e)}</span>${c.n ? `<small>${esc(c.n)}</small>` : ''}</div>`).join('')}</div></section>`;
+  }
+  if (b.t === 'barras') {
+    const max = Math.max(1, ...b.items.map(x => Number(x.v) || 0));
+    if (!b.items.length) return '';
+    return `<section class="p-bloque">${tit}<div class="p-barras">${b.items.map(x => `<div class="p-barra"><span class="p-be">${esc(x.e)}</span>
+      <span class="p-bv"><i style="width:${Math.max(2, Math.round((Number(x.v) || 0) * 100 / max))}%"></i></span><b>${esc(formatoValor(x.v, b.u))}</b></div>`).join('')}</div></section>`;
+  }
+  if (b.t === 'notas') {
+    return `<section class="p-bloque">${tit}${b.items.map(n => `<article class="p-nota ${n.tono ? 't-' + esc(n.tono) : ''}">
+      ${n.cat ? `<small class="p-cat">${esc(n.cat)}</small>` : ''}<div class="p-nota-cab"><b>${esc(n.titulo)}</b>${n.valor ? `<strong>${esc(n.valor)}</strong>` : ''}</div>
+      ${n.texto ? `<p>${esc(n.texto)}</p>` : ''}${n.tendencia ? `<p class="p-tend">${esc(n.tendencia)}</p>` : ''}
+      ${(n.detalle || []).length ? `<dl>${n.detalle.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}</article>`).join('')}</section>`;
+  }
+  if (b.t === 'tabla') {
+    const extra = b.total > b.filas.length ? `<p class="p-nota-pie">Se muestran ${b.filas.length.toLocaleString('es-PE')} de ${b.total.toLocaleString('es-PE')}; el detalle completo está en el dashboard.</p>` : '';
+    return `<section class="p-bloque">${tit}<div data-tabla="${i}">
+      ${b.filas.length > 8 ? `<input class="p-buscar" type="search" placeholder="Buscar en ${esc((b.titulo || 'la tabla').toLowerCase())}" aria-label="Buscar en la tabla">` : ''}
+      <div class="p-filas"></div></div>${extra}</section>`;
+  }
+  return '';
+}
+
+function activarTabla(caja, b) {
+  const num = new Set(b.num || []);
+  const filasCaja = caja.querySelector('.p-filas'), buscar = caja.querySelector('.p-buscar');
+  let visibles = b.filas, n = TABLA_PAG;
+  const pintar = () => {
+    if (!visibles.length) { filasCaja.innerHTML = '<div class="vacio chico">Sin resultados.</div>'; return; }
+    filasCaja.innerHTML = visibles.slice(0, n).map(f => `<div class="p-fila"><b>${esc(f[0] ?? '—')}</b><div class="p-celdas">${f.slice(1).map((v, j) =>
+      `<span class="${num.has(j + 1) ? 'num' : ''}"><small>${esc(b.cols[j + 1] || '')}</small>${esc(formatoValor(v))}</span>`).join('')}</div></div>`).join('')
+      + (visibles.length > n ? `<button type="button" class="btn-sec p-mas">Ver ${Math.min(TABLA_PAG, visibles.length - n)} más (${(visibles.length - n).toLocaleString('es-PE')} restantes)</button>` : '');
+    const mas = filasCaja.querySelector('.p-mas');
+    if (mas) mas.onclick = () => { n += TABLA_PAG; pintar(); };
+  };
+  if (buscar) buscar.oninput = () => { visibles = filtrarTabla(b.filas, buscar.value); n = TABLA_PAG; pintar(); };
+  pintar();
+}
+
 function enrutarA(h) {
   if (h === '#/buscar') return pantallaBuscarInicio();
   if (h === '#/secciones') return pantallaSecciones();
@@ -926,6 +1025,8 @@ function enrutarA(h) {
   if (b) return pantallaBuscar(decodeURIComponent(b[1]));
   const o = location.hash.match(/^#\/ot\/(.+)$/);
   if (o) return pantallaOT(decodeURIComponent(o[1]));
+  const pn = location.hash.match(/^#\/p\/(\w+)$/);
+  if (pn) return pantallaPanel(pn[1]);
   const m = location.hash.match(/^#\/s\/(\w+)(?:\/(.+))?$/);
   if (!m) return pantallaInicio();
   if (m[2]) return pantallaDetalle(m[1], decodeURIComponent(m[2]));
