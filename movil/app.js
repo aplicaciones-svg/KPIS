@@ -2,7 +2,7 @@
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
 import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs, tonoEstado, DESGLOSE, lineaTiempo, gruposDetalle,
-  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda } from './logica.js';
+  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
@@ -31,7 +31,8 @@ const SVG = {
   filtros: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   inicio: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   secciones: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-  chevron: '<path d="m9 6 6 6-6 6"/>', cerrar: '<path d="M18 6 6 18M6 6l12 12"/>', reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  entrada: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', cerrar: '<path d="M18 6 6 18M6 6l12 12"/>', reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 // Color de cada tramo de la barra del inicio (mismo orden que DESGLOSE).
 const COLOR_TRAMO = {
@@ -187,9 +188,10 @@ function pantallaCambioClave() {
 }
 
 // ------------------------------------------------------------------ encabezado
-function encabezado({ titulo, sub = '', atras = false, acciones = '' }) {
+function encabezado({ titulo, sub = '', atras = false, menu = false, acciones = '' }) {
   return `<header class="hd"><div class="hd-fila">
       ${atras ? `<button class="ic" aria-label="Atrás" id="volver">${svg('atras')}</button>` : ''}
+      ${menu ? `<button class="ic" aria-label="Abrir menú" id="abrir-menu">${svg('menu')}</button>` : ''}
       <h1>${esc(titulo)}${sub ? `<small>${esc(sub)}</small>` : ''}</h1>${acciones}
     </div><nav class="migas" id="migas" aria-label="Ubicación"></nav></header>`;
 }
@@ -218,26 +220,59 @@ function pintarMigas(extra) {
     + (i < m.length - 1 ? '<i>›</i>' : '')).join('');
   n.hidden = !m.length;
 }
-const PESTANAS = [['inicio', 'Inicio', '#/'], ['buscar', 'Buscar', '#/buscar'], ['secciones', 'Secciones', '#/secciones'], ['estrella', 'Seguidas', '#/seguidas']];
+// Barra inferior de 3 (como las billeteras móviles): Inicio, la acción principal al centro y el Menú.
 function pestanaActiva(h) {
-  if (h.startsWith('#/buscar')) return '#/buscar';
-  if (h === '#/seguidas') return '#/seguidas';
-  if (h === '#/secciones' || h.startsWith('#/s/') || h.startsWith('#/ot/')) return '#/secciones';
-  return '#/';
+  if (h.startsWith('#/buscar')) return 'buscar';
+  if (h === '#/' || h === '') return 'inicio';
+  return '';
 }
 function pintarBarra() {
   let b = document.getElementById('tabbar');
   if (!b) {
     b = document.createElement('nav');
     b.id = 'tabbar'; b.className = 'tabbar'; b.setAttribute('aria-label', 'Navegación principal');
-    b.innerHTML = PESTANAS.map(([ic, t, h]) => `<a href="${h}" data-h="${h}">${svg(ic)}<span>${t}</span></a>`).join('');
-    // Tocar la pestaña en la que ya estás vuelve a su pantalla principal (como en las apps nativas).
-    b.onclick = (e) => { const a = e.target.closest('a'); if (a && pestanaActiva(location.hash || '#/') === a.dataset.h && location.hash !== a.dataset.h) { e.preventDefault(); location.hash = a.dataset.h; } };
+    b.innerHTML = `<a href="#/" data-p="inicio">${svg('inicio')}<span>Inicio</span></a>
+      <a href="#/buscar" data-p="buscar" class="central"><span class="burbuja">${svg('buscar')}</span><span>Buscar OT</span></a>
+      <button type="button" data-p="menu">${svg('menu')}<span>Menú</span></button>`;
+    b.querySelector('[data-p="menu"]').onclick = abrirMenu;
     document.body.appendChild(b);
   }
   const act = pestanaActiva(location.hash || '#/');
-  b.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.h === act));
+  b.querySelectorAll('[data-p]').forEach(a => a.classList.toggle('on', a.dataset.p === act));
   b.hidden = false;
+}
+
+// Menú lateral (≡): perfil, todas las secciones por área, lo mío y la cuenta. Cada sección nueva entra aquí sola.
+function abrirMenu() {
+  document.getElementById('menu-lateral')?.remove();
+  const mias = new Set(perfil.secciones || []);
+  const ini = (perfil.usuario || '?').split(/[._\s-]+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+  const m = document.createElement('div');
+  m.id = 'menu-lateral'; m.className = 'menu-fondo';
+  m.innerHTML = `<aside class="menu-panel" role="dialog" aria-modal="true" aria-label="Menú">
+    <div class="menu-perfil"><span class="avatar">${esc(ini)}</span><div><b>${esc(perfil.usuario)}</b><small>${esc(ROLES[perfil.rol] || perfil.rol)}</small></div>
+      <button type="button" class="ic-sec" data-cerrar aria-label="Cerrar menú">${svg('cerrar')}</button></div>
+    <nav class="menu-cuerpo">
+      <a class="menu-item" href="#/">${svg('inicio')}<span>Inicio</span></a>
+      ${AREAS.map(a => { const l = a.secciones.filter(x => mias.has(x)); return l.length ? `<h4>${esc(a.t)}</h4>${l.map(x =>
+        `<a class="menu-item" href="#/s/${x}">${svg(x)}<span>${esc(TITULOS[x])}</span></a>`).join('')}` : ''; }).join('')}
+      <h4>Lo mío</h4>
+      <a class="menu-item" href="#/seguidas">${svg('estrella')}<span>OT que sigo</span><em>${seguidas().length || ''}</em></a>
+      <a class="menu-item" href="#/buscar">${svg('reloj')}<span>Búsquedas recientes</span></a>
+      <h4>Cuenta</h4>
+      <button type="button" class="menu-item" data-salir>${svg('salir')}<span>Cerrar sesión</span></button>
+    </nav>
+    <p class="menu-pie">TC Consulta, solo consulta</p>
+  </aside>`;
+  const cerrar = () => { m.classList.remove('abierto'); setTimeout(() => m.remove(), 180); };
+  m.onclick = async (e) => {
+    if (e.target === m || e.target.closest('[data-cerrar]') || e.target.closest('a')) return cerrar();
+    if (e.target.closest('[data-salir]')) { cerrar(); if (await confirmar('¿Cerrar sesión en este celular?', 'Cerrar sesión')) salir(); }
+  };
+  const alEscape = (ev) => { if (ev.key === 'Escape') { cerrar(); document.removeEventListener('keydown', alEscape); } };
+  document.addEventListener('keydown', alEscape);
+  document.body.appendChild(m);
+  requestAnimationFrame(() => m.classList.add('abierto'));
 }
 function quitarBarra() { const b = document.getElementById('tabbar'); if (b) b.hidden = true; }
 
@@ -263,15 +298,17 @@ function alCambiarLugar(id, fn) {
 
 async function pantallaInicio() {
   const secciones = perfil.secciones || [];
+  const accesos = [...secciones.map(x => [x, CORTO[x], `#/s/${x}`]), ['estrella', 'Seguidas', '#/seguidas'], ['secciones', 'Todo', '#/secciones']];
   $app.innerHTML = encabezado({
-    titulo: 'TC Consulta', sub: `${perfil.usuario}, ${ROLES[perfil.rol] || perfil.rol}`,
-    acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button><button class="ic" aria-label="Cerrar sesión" id="out">${svg('salir')}</button>`,
+    titulo: 'TC Consulta', sub: `${perfil.usuario}, ${ROLES[perfil.rol] || perfil.rol}`, menu: true,
+    acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button>`,
   }) + `<main><div id="aviso"></div>
-      <div class="ini-cab"><h2>${saludo()}</h2><span>${new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
-      <form class="buscar-todo" id="bt" role="search"><label class="campo">${svg('buscar')}
-        <input id="btq" type="search" placeholder="Buscar OT, cliente o equipo en todo" autocomplete="off" enterkeyhint="search"></label></form>
-      <div id="seguidas"></div>
-      <div id="hoy"></div>
+      <section class="hero" aria-label="Resumen de hoy"><div class="hero-cab"><h2>${saludo()}</h2><span>${new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div>
+        <div id="hoy"></div></section>
+      <section class="accesos" aria-label="Accesos">${accesos.map(([ic, t, h]) => `<a href="${h}" class="acceso">
+        <span class="acc-ic">${svg(ic)}<em id="b-${ic}" hidden></em></span><span>${esc(t)}</span></a>`).join('')}</section>
+      <section class="movs"><div class="sec-cab"><h3>Movimientos</h3><span>Hoy y ayer</span></div><div id="movs"><div class="esq" style="height:60px"></div></div></section>
+      <div class="sec-cab"><h3>Resumen por sección</h3></div>
       <div class="ini-lugar">${selectorLugar('lugar-ini')}</div>
       ${secciones.map(s => `<section class="medidor" id="m-${s}">
         <button class="med-cab" onclick="location.hash='#/s/${s}'">${svg(s)}<b>${esc(TITULOS[s])}</b><span class="ver">Ver lista</span></button>
@@ -279,17 +316,28 @@ async function pantallaInicio() {
         <div id="d-${s}"></div>
         <div class="med-pie" id="a-${s}"><span class="punto"></span>Cargando...</div>
       </section>`).join('')}</main>`;
-  document.getElementById('out').onclick = async () => { if (await confirmar('¿Cerrar sesión en este celular?', 'Cerrar sesión')) salir(); };
+  document.getElementById('abrir-menu').onclick = abrirMenu;
   document.getElementById('rec').onclick = () => pantallaInicio();
   alCambiarLugar('lugar-ini', () => cargarInicio(secciones));
-  document.getElementById('bt').onsubmit = (e) => {
-    e.preventDefault();
-    const q = document.getElementById('btq').value.trim();
-    if (q) irABuscar(q);
-  };
-  pintarSeguidas();
-  if (secciones.includes('seguimiento')) cargarHoy();
+  const ns = seguidas().length, bs = document.getElementById('b-estrella');
+  if (ns) { bs.textContent = ns; bs.hidden = false; }
+  if (secciones.includes('seguimiento')) { cargarHoy(); cargarMovimientos(); } else document.querySelector('.movs').remove();
   await cargarInicio(secciones);
+}
+
+// "Movimientos" (como los de una billetera): lo que se ingresó, calibró, certificó o salió hoy y ayer.
+async function cargarMovimientos() {
+  const caja = document.getElementById('movs');
+  try {
+    const r = await rest(`movil_filas?${consultaMovimientos()}`);
+    const g = eventosDia(r.data);
+    if (!g.length) { caja.innerHTML = '<div class="vacio chico">Sin movimientos hoy ni ayer en lo que puedes ver.</div>'; return; }
+    const ic = { 'Salió': 'envio', 'Certificado': 'ot', 'Calibrado': 'equipos', 'Ingresó': 'entrada' };
+    caja.innerHTML = g.map(d => `<h4 class="dia">${d.t}</h4>${d.eventos.slice(0, 12).map(e => `<a class="mov" href="#/s/seguimiento/${encodeURIComponent(e.clave)}">
+      <span class="mov-ic t-${e.tipo === 'Salió' || e.tipo === 'Certificado' ? 'ok' : 'info'}">${svg(ic[e.tipo])}</span>
+      <span class="mov-tx"><b>${esc(e.titulo || 'Ítem')}</b><small>OT ${esc(e.ot)}${e.item ? `, ítem ${esc(e.item)}` : ''}${e.cliente ? `. ${esc(e.cliente)}` : ''}</small></span>
+      <span class="mov-tipo">${esc(e.tipo)}</span></a>`).join('')}${d.eventos.length > 12 ? `<p class="mas-movs">y ${d.eventos.length - 12} más</p>` : ''}`).join('');
+  } catch { caja.innerHTML = '<div class="vacio chico">No se pudieron cargar los movimientos.</div>'; }
 }
 
 // Panel "Hoy": lo que pasó en el día según Seguimiento (cada rol ve solo lo suyo).
@@ -298,8 +346,8 @@ async function cargarHoy() {
   const ind = [['fecha_ingreso', 'Ingresaron'], ['fecha_calibracion', 'Calibrados'], ['fecha_certificacion', 'Certificados'], ['fecha_salida', 'Salieron']];
   try {
     const n = await Promise.all(ind.map(([c]) => rest(`movil_filas?${consultaHoy(c)}`, { contar: true }).then(r => r.total ?? 0)));
-    caja.innerHTML = `<section class="hoy"><h3>Hoy</h3><div class="hoy-n">${ind.map(([, t], i) =>
-      `<div><strong>${n[i].toLocaleString('es-PE')}</strong><span>${t}</span></div>`).join('')}</div></section>`;
+    caja.innerHTML = `<div class="hoy-n">${ind.map(([, t], i) =>
+      `<div><strong>${n[i].toLocaleString('es-PE')}</strong><span>${t}</span></div>`).join('')}</div>`;
   } catch { caja.innerHTML = ''; }
 }
 
@@ -347,6 +395,8 @@ async function cargarInicio(secciones) {
   secciones.forEach(s => {
     const n = datos.total[s];
     document.getElementById(`n-${s}`).textContent = n == null ? '—' : n.toLocaleString('es-PE');
+    const badge = document.getElementById(`b-${s}`);
+    if (badge && n) { badge.textContent = n > 999 ? '999+' : n; badge.hidden = false; }
     const opciones = DESGLOSE[s].map(id => FILTROS[s].estados.find(o => o.id === id));
     const cuentas = datos.tramos?.[s] || [];
     const suma = cuentas.reduce((a, b) => a + (b || 0), 0);
