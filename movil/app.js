@@ -11,7 +11,8 @@ const DIAS_SIN_USO = 30;
 const POR_PAGINA = 50;
 let LABS = [];   // la MISMA lista del dashboard (/api/laboratorios), subida por la PC exportadora a movil_opciones
 const ROLES = { superusuario: 'Superusuario', administrador: 'Administrador', coordinador: 'Coordinador', coordinador_logistica: 'Coordinador logístico',
-  cx: 'CX', certificaciones: 'Certificaciones', calidad: 'Calidad', ejecutiva: 'Ejecutiva', metrologo: 'Metrólogo' };
+  cx: 'CX', certificaciones: 'Certificaciones', comercial: 'Comercial', jefe_comercial: 'Jefe comercial', facturacion: 'Facturación',
+  marketing: 'Marketing', mantenimiento: 'Mantenimiento', metrologo: 'Metrólogo' };
 
 const SVG = {
   equipos: '<path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.2"/>',
@@ -363,7 +364,7 @@ const etiquetaExtra = () => cuantosExtra() ? `Filtros (${cuantosExtra()})` : 'M�
 
 function masFiltros(alAplicar) {
   const s = lista.seccion, e = { ...lista.extra };
-  const verEjec = perfil.rol !== 'ejecutiva' && OPC.ejecutivas.length;
+  const verEjec = perfil.rol !== 'comercial' && OPC.ejecutivas.length;
   const verMet = TIENE_FILTRO.metrologo(s) && OPC.metrologos.length;
   const h = document.createElement('div');
   h.className = 'hoja-fondo';
@@ -537,7 +538,8 @@ const ETIQUETAS = {
   'Servicio Express?': 'Express', is_urgente: 'Urgente', Acreditado: 'Acreditado', NumeroCertificado: 'N° certificado', numero_certificado: 'N° certificado',
   Observacion: 'Observación', observacion_item: 'Observación', AvisoLaboratorio: 'Aviso del laboratorio', Cantidad: 'Cantidad', cantidad: 'Cantidad',
   CantCert: 'Cant. certificados', proforma: 'Proforma', proforma_numero: 'Proforma', fecha_salida: 'Salida', pagado: 'Pagado', fecha_pagado: 'Fecha de pago',
-  numero_factura: 'Factura', anulado: 'Anulado', motivo_anulado: 'Motivo de anulación', fecha_acepta: 'Aceptación',
+  numero_factura: 'Factura', total_ot: 'Total de la OT', forma_pago: 'Forma de pago', PrecioTarifario: 'Precio tarifario', PrecioFinal: 'Precio final',
+  PrecioOK: 'Precio express correcto', anulado: 'Anulado', motivo_anulado: 'Motivo de anulación', fecha_acepta: 'Aceptación',
   UltimaFecha: 'Última calibración', TotalHistorico: 'Equipos (histórico)', Avance: 'Avance', breakdown: 'Por tipo', CRM_Estado: 'Gestión',
   CRM_ProximoSeguimiento: 'Próximo seguimiento', CRM_UltimoContacto: 'Último contacto', TransferidoDe: 'Transferido de',
 };
@@ -548,7 +550,7 @@ function valor(v) {
   if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${etiqueta(k)}: ${valor(x)}`).join('\n');
   return String(v);
 }
-const dinero = (v) => typeof v === 'number' ? `S/ ${v.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : valor(v);
+const dinero = (v) => typeof v === 'number' ? `S/ ${v.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : valor(v);   // sí/no y fechas tal cual
 
 async function pantallaDetalle(seccion, clave) {
   if (!(perfil.secciones || []).includes(seccion)) { location.hash = ''; return; }
@@ -560,7 +562,7 @@ async function pantallaDetalle(seccion, clave) {
     const filtro = `seccion=eq.${seccion}&clave=eq.${encodeURIComponent(clave)}`;
     const [f, m] = await Promise.all([
       fila ? null : rest(`movil_filas?${filtro}&select=clave,datos`),
-      perfil.rol === 'superusuario' ? rest(`movil_montos?${filtro}&select=datos`) : null,
+      perfil.ve_reservado ? rest(`movil_montos?${filtro}&select=datos`) : null,
     ]);
     if (f) fila = f.data[0];
     montos = m?.data?.[0]?.datos || null;
@@ -594,7 +596,7 @@ async function pantallaDetalle(seccion, clave) {
     </div>
     ${items ? `<section class="grupo"><h3>Ítems (${d.items.length})</h3>${items}</section>` : ''}
     ${grupos}
-    ${mon.length ? `<section class="grupo"><h3>Montos</h3>${dl(mon, dinero, 'dinero')}</section>` : ''}`;
+    ${mon.length ? `<section class="grupo"><h3>Datos comerciales</h3>${dl(mon, dinero, 'dinero')}</section>` : ''}`;
   document.getElementById('compartir').onclick = () => compartir(textoCompartir(seccion, d));
   const bs = document.getElementById('seguir');
   if (bs) bs.onclick = () => {
