@@ -32,6 +32,13 @@ const SVG = {
   inicio: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   secciones: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   entrada: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+  mantenimientos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+  programaciones: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h3M8 17h6"/>',
+  tareas: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+  salidas: '<path d="M3 7h11v10H3z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  facturacion: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+  solicitudes: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
+  limitaciones: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', cerrar: '<path d="M18 6 6 18M6 6l12 12"/>', reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 };
 // Color de cada tramo de la barra del inicio (mismo orden que DESGLOSE).
@@ -43,7 +50,14 @@ const COLOR_TRAMO = {
   prioridades: ['var(--bad)', 'var(--info)', 'var(--ok)'],
 };
 const BARRA = { equipos: true, seguimiento: true, envio: false, recalibraciones: true, prioridades: true };   // envío: una OT puede estar en varios
-const EXPLICA = { equipos: 'equipos en laboratorio y campo', seguimiento: 'ítems sin certificar', envio: 'órdenes de este año', recalibraciones: 'clientes por recalibrar este mes', prioridades: 'prioridades activas' };
+const EXPLICA = { equipos: 'equipos en laboratorio y campo', seguimiento: 'ítems sin certificar', envio: 'órdenes de este año', recalibraciones: 'clientes por recalibrar este mes', prioridades: 'prioridades activas',
+  mantenimientos: 'mantenimientos pendientes', programaciones: 'visitas de campo programadas y por programar', tareas: 'asignaciones a metrólogos',
+  salidas: 'órdenes con equipos sin salida', facturacion: 'órdenes por facturar o cobrar', solicitudes: 'pedidos de prioridad y su aprobación',
+  limitaciones: 'limitaciones reportadas por laboratorio' };
+const RESUMEN_INICIO = ['equipos', 'prioridades', 'seguimiento', 'envio', 'recalibraciones'];   // las que tienen barra de composición
+const ACCESOS_INICIO = ['equipos', 'prioridades', 'seguimiento', 'envio', 'recalibraciones', 'tareas'];
+const CON_LAB = new Set(['equipos', 'seguimiento', 'prioridades', 'mantenimientos', 'tareas', 'solicitudes', 'limitaciones']);
+const ORDEN_DEFECTO = { tareas: 'recientes' };    // tareas: menos minutos restantes primero (lo más urgente)
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[k]}</svg>`;
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hora = (ms) => new Date(ms).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
@@ -278,7 +292,7 @@ function quitarBarra() { const b = document.getElementById('tabbar'); if (b) b.h
 
 // ------------------------------------------------------------------ inicio
 // Seguimiento: el número grande son los pendientes (sin certificar), no las ~23 000 filas del año.
-const ESTADO_INICIO = { seguimiento: 'pendientes', prioridades: 'activas' };
+const ESTADO_INICIO = { seguimiento: 'pendientes', prioridades: 'activas', tareas: 'pendientes' };
 const lugarActual = () => localStorage.getItem('tc_lugar') || '';
 
 function selectorLugar(id) {
@@ -297,8 +311,9 @@ function alCambiarLugar(id, fn) {
 }
 
 async function pantallaInicio() {
-  const secciones = perfil.secciones || [];
-  const accesos = [...secciones.map(x => [x, CORTO[x], `#/s/${x}`]), ['estrella', 'Seguidas', '#/seguidas'], ['secciones', 'Todo', '#/secciones']];
+  const mias = perfil.secciones || [];
+  const secciones = RESUMEN_INICIO.filter(x => mias.includes(x));
+  const accesos = [...ACCESOS_INICIO.filter(x => mias.includes(x)).map(x => [x, CORTO[x], `#/s/${x}`]), ['estrella', 'Seguidas', '#/seguidas'], ['secciones', 'Todo', '#/secciones']];
   $app.innerHTML = encabezado({
     titulo: 'TC Consulta', sub: `${perfil.usuario}, ${ROLES[perfil.rol] || perfil.rol}`, menu: true,
     acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button>`,
@@ -322,6 +337,10 @@ async function pantallaInicio() {
   const ns = seguidas().length, bs = document.getElementById('b-estrella');
   if (ns) { bs.textContent = ns; bs.hidden = false; }
   if (secciones.includes('seguimiento')) { cargarHoy(); cargarMovimientos(); } else document.querySelector('.movs').remove();
+  if (mias.includes('tareas')) {          // contador del acceso Tareas: pendientes
+    rest(`movil_filas?${consultaFilas({ seccion: 'tareas', filtros: filtrosConsulta('tareas', { estado: 'pendientes' }), cuantos: 1 })}`, { contar: true })
+      .then(r => { const b = document.getElementById('b-tareas'); if (b && r.total) { b.textContent = r.total > 999 ? '999+' : r.total; b.hidden = false; } }).catch(() => {});
+  }
   await cargarInicio(secciones);
 }
 
@@ -416,7 +435,7 @@ async function cargarInicio(secciones) {
 
 // Laboratorios elegidos (uno o varios). Se recuerdan entre visitas; solo aplican donde hay filtro de laboratorio.
 const labsSel = () => { try { return JSON.parse(localStorage.getItem('tc_labs_sel') || '[]').filter(l => LABS.includes(l)); } catch { return []; } };
-const labsDeLista = (L) => ((L.seccion === 'equipos' || L.seccion === 'seguimiento') && perfil.rol !== 'metrologo' ? labsSel() : []);
+const labsDeLista = (L) => (CON_LAB.has(L.seccion) && perfil.rol !== 'metrologo' ? labsSel() : []);
 
 function elegirLabs(alAplicar) {
   const marcados = new Set(labsSel());
@@ -461,7 +480,7 @@ async function cargarOpciones() {
   }
 }
 
-const cuantosExtra = () => { const e = lista?.extra || {}; return [e.ejecutiva, e.metrologo, e.urgente, e.atrasoMin > 0, e.orden === 'recientes'].filter(Boolean).length; };
+const cuantosExtra = () => { const e = lista?.extra || {}; return [e.ejecutiva, e.metrologo, e.urgente, e.atrasoMin > 0, e.orden !== (ORDEN_DEFECTO[lista?.seccion] || 'antiguos')].filter(Boolean).length; };
 const etiquetaExtra = () => cuantosExtra() ? `Filtros (${cuantosExtra()})` : 'Más filtros';
 
 function masFiltros(alAplicar) {
@@ -490,7 +509,7 @@ function masFiltros(alAplicar) {
       lista.extra = { ejecutiva: v('#mf-e')?.value || '', metrologo: v('#mf-m')?.value || '', urgente: !!v('#mf-u')?.checked,
         atrasoMin: Number(v('#mf-a')?.value || 0), orden: v('#mf-o')?.value || 'antiguos' };
     }
-    if (a === 'limpiar') lista.extra = { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: 'antiguos' };
+    if (a === 'limpiar') lista.extra = { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: ORDEN_DEFECTO[lista.seccion] || 'antiguos' };
     h.remove();
     if (a) alAplicar();
   };
@@ -516,7 +535,7 @@ function saludo() {
 // ------------------------------------------------------------------ lista
 async function pantallaLista(seccion) {
   if (!(perfil.secciones || []).includes(seccion)) { location.hash = ''; return; }
-  const conLab = (seccion === 'equipos' || seccion === 'seguimiento') && perfil.rol !== 'metrologo';
+  const conLab = CON_LAB.has(seccion) && perfil.rol !== 'metrologo';
   const mismo = lista?.seccion === seccion;
   const restaurar = mismo && sessionStorage.getItem('tc_volver_lista') === seccion && lista.filas.length > 0;
   sessionStorage.removeItem('tc_volver_lista');
@@ -526,7 +545,7 @@ async function pantallaLista(seccion) {
   sessionStorage.removeItem('tc_texto_ini');
   const previa = restaurar ? lista : null;
   lista = { seccion, texto: textoIni ?? (mismo ? lista.texto : ''), estado: desdeInicio ?? (mismo ? lista.estado : (ESTADO_INICIO[seccion] || '')),
-    extra: mismo ? lista.extra : { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: 'antiguos' }, filas: [], total: 0 };
+    extra: mismo ? lista.extra : { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: ORDEN_DEFECTO[seccion] || 'antiguos' }, filas: [], total: 0 };
   if (!OPC.cargadas) await cargarOpciones();
   if (conLab && !LABS.length) { try { await cargarLabs(); } catch { return salir('Tu sesión venció. Vuelve a entrar.'); } }
   const estados = FILTROS[seccion].estados;
@@ -535,7 +554,7 @@ async function pantallaLista(seccion) {
         <label class="campo">${svg('buscar')}<input id="q" type="search" placeholder="Buscar OT, cliente, equipo..." value="${esc(lista.texto)}" autocomplete="off"></label>
       </div>
       <div class="filtros">${FILTROS[seccion].lugar ? selectorLugar('lugar-lista') : ''}
-        <select class="filtro" id="estado" aria-label="Estado"><option value="">Todos los estados</option>${estados.map(o => `<option value="${esc(o.id)}" ${o.id === lista.estado ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}</select>
+        ${estados.length ? `<select class="filtro" id="estado" aria-label="Estado"><option value="">Todos los estados</option>${estados.map(o => `<option value="${esc(o.id)}" ${o.id === lista.estado ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}</select>` : ''}
         ${conLab && LABS.length ? `<button type="button" class="filtro labs-btn ${labsSel().length ? 'activo' : ''}" id="lab" aria-haspopup="dialog">${esc(etiquetaLabs(labsSel()))} ▾</button>` : ''}
         <button type="button" class="filtro mas-btn" id="masf" aria-haspopup="dialog">${svg('filtros')}<span id="masf-t">${etiquetaExtra()}</span></button>
       </div><div id="aviso"></div><div class="act-lista" id="act-lista"></div><div class="conteo" id="conteo"></div><div id="filas"></div></main>`;
@@ -548,7 +567,7 @@ async function pantallaLista(seccion) {
     b.classList.toggle('activo', labsSel().length > 0);
     cargarFilas(true);
   }));
-  document.getElementById('estado').addEventListener('change', (e) => { lista.estado = e.target.value; cargarFilas(true); });
+  document.getElementById('estado')?.addEventListener('change', (e) => { lista.estado = e.target.value; cargarFilas(true); });
   document.getElementById('masf').onclick = () => masFiltros(() => {
     document.getElementById('masf-t').textContent = etiquetaExtra();
     document.getElementById('masf').classList.toggle('activo', cuantosExtra() > 0);
