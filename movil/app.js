@@ -954,5 +954,14 @@ async function arrancar() {
 }
 
 window.addEventListener('hashchange', enrutar);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Actualización sola: el navegador del celular guarda los archivos; se pide sin caché y, si hay versión nueva, se recarga una vez.
+if ('serviceWorker' in navigator) {
+  const habia = !!navigator.serviceWorker.controller;
+  let recargada = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !recargada) { recargada = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
 arrancar();
