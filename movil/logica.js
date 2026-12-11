@@ -87,10 +87,77 @@ export function tonoEstado(t) {
 }
 
 // Qué muestra cada fila de la lista: título, OT/ítem, cliente, estado (con su tono) y datos cortos.
+// ── Agrupado por OT (2026-12-11): equipos, prioridades y mantenimientos llegan una fila por OT y laboratorio con
+// 'items' adentro (movil_exportar.agrupar_por_ot), igual que el dashboard agrupado por orden.
+export const AGRUPADAS = new Set(['equipos', 'prioridades', 'mantenimientos']);
+const GRUPO = {
+  equipos: { eq: 'Equipo', cli: 'Cliente', lab: 'Laboratorio', est: 'Estado' },
+  prioridades: { eq: 'Instrumento', cli: 'Empresa', lab: 'Laboratorio', est: 'Estado' },
+  mantenimientos: { eq: 'Instrumento', cli: 'Empresa', lab: 'LaboratorioPredominante' },
+};
+const _p2 = n => String(n).padStart(2, '0');
+function _contar(items, campo) {
+  const m = new Map();
+  for (const it of items) { const k = String(it[campo] || '').trim(); if (k) m.set(k, (m.get(k) || 0) + 1); }
+  return [...m].sort((a, b) => b[1] - a[1]);
+}
+function _resumenGrupo(seccion, d) {
+  const g = GRUPO[seccion], items = d.items;
+  const eqs = _contar(items, g.eq);
+  const titulo = eqs.slice(0, 2).map(([k, n]) => n > 1 ? `${k} ×${n}` : k).join(' · ') + (eqs.length > 2 ? ` · +${eqs.length - 2} más` : '');
+  const ests = g.est ? _contar(items, g.est) : [];
+  const estado = !g.est ? '' : (d.estados || []).length === 1 ? d.estados[0]
+    : ests.map(([k, n]) => `${n} ${k.toLowerCase()}`).join(' · ');
+  const n = d.n || items.length;
+  return { titulo: titulo || 'Equipos', ot: d.OT, n, cliente: d[g.cli], estado,
+    chips: [d[g.lab], d.Tipo, _dias(d.DiasEnCola), (d.metrologos || []).join(', '), d.is_urgente ? 'Urgente' : '',
+      d['Servicio Express?'] === 'Sí' ? 'Express' : ''] };
+}
+
+// Vista de un ítem dentro de la OT agrupada (detalle).
+export function itemVista(seccion, it) {
+  const g = GRUPO[seccion] || {}, etq = it.ItemEtiqueta ?? it.Item;
+  return { etq: etq != null && etq !== '' ? `Ítem ${etq}` : 'Ítem', titulo: it[g.eq] || '', estado: (g.est && it[g.est]) || '',
+    chips: [it.Metrologo && it.Metrologo !== 'N/A' ? it.Metrologo : '', Number(it.Cantidad) > 1 ? `Cant. ${it.Cantidad}` : '',
+      it.NumeroCertificado ? `Cert. ${it.NumeroCertificado}` : '', _fecha(it.FechaSolicitada) ? `Para el ${_fecha(it.FechaSolicitada)}` : '',
+      it.Especificacion ? String(it.Especificacion).split(/\r?\n/)[0].slice(0, 70) : ''].filter(Boolean) };
+}
+
+// Filtros rápidos (como las tarjetas Vencidos / Vencen hoy / Prioridades del dashboard). 'vence' = 'AAAA-MM-DDTHH:MM'.
+export const RAPIDOS = { equipos: ['vencidos', 'hoy', 'prioridades'], mantenimientos: ['vencidos', 'hoy'], prioridades: ['vencidos', 'hoy'] };
+export const RAPIDO_TXT = { vencidos: 'Vencidos', hoy: 'Vencen hoy', prioridades: 'Prioridades' };
+export function isoLocal(d) {
+  return `${d.getFullYear()}-${_p2(d.getMonth() + 1)}-${_p2(d.getDate())}T${_p2(d.getHours())}:${_p2(d.getMinutes())}`;
+}
+export function filtrosRapido(rapido, ahora = new Date()) {
+  const ya = isoLocal(ahora);
+  if (rapido === 'vencidos') return [['datos->>vence', `lt.${ya}`]];
+  if (rapido === 'hoy') return [['datos->>vence', `gte.${ya}`], ['datos->>vence', `lte.${ya.slice(0, 10)}T23:59`]];
+  if (rapido === 'prioridades') return [['datos->>is_urgente', 'eq.true']];
+  return [];
+}
+const _DIAS_SEM = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+export function etiquetaVence(iso, ahora = new Date()) {
+  if (!iso) return null;
+  const v = new Date(iso);
+  if (isNaN(v)) return null;
+  if (v < ahora) {
+    const min = Math.floor((ahora - v) / 60000);
+    return { t: `Vencido hace ${min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`}`, tono: 'bad' };
+  }
+  const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dd = Math.round((dia(v) - dia(ahora)) / 86400000), hm = `${_p2(v.getHours())}:${_p2(v.getMinutes())}`;
+  if (dd === 0) return { t: `Vence hoy ${hm}`, tono: 'warn' };
+  if (dd === 1) return { t: `Vence mañana ${hm}`, tono: '' };
+  return { t: `Vence ${_DIAS_SEM[v.getDay()]} ${_p2(v.getDate())}/${_p2(v.getMonth() + 1)}`, tono: '' };
+}
+
 export function resumen(seccion, d) {
   d = d || {};
   let r;
-  if (seccion === 'equipos') {
+  if (AGRUPADAS.has(seccion) && Array.isArray(d.items)) {
+    r = _resumenGrupo(seccion, d);
+  } else if (seccion === 'equipos') {
     r = { titulo: d.Equipo || d.Instrumento || 'Equipo', ot: d.OT, item: d.ItemEtiqueta, cliente: d.Cliente, estado: d.Estado || '',
       chips: [d.Laboratorio, _dias(d.DiasEnCola), d.Metrologo, d.is_urgente ? 'Urgente' : '', d['Servicio Express?'] === 'Sí' ? 'Express' : ''] };
   } else if (seccion === 'seguimiento') {
@@ -199,7 +266,7 @@ const GRUPOS = {
   recalibraciones: [['Cliente', ['Empresa', 'Ejecutiva', 'TotalHistorico', 'UltimaFecha', 'Avance', 'breakdown']],
     ['Gestión', ['CRM_Estado', 'CRM_UltimoContacto', 'CRM_ProximoSeguimiento', 'TransferidoDe']]],
 };
-const _OCULTOS = new Set(['items', 'lugar_vista', 'FechaIngresoISO']);
+const _OCULTOS = new Set(['items', 'lugar_vista', 'FechaIngresoISO', 'estados', 'metrologos', 'n', 'vence']);
 export function gruposDetalle(seccion, d) {
   d = d || {};
   const enTiempo = new Set((TIEMPO[seccion] || []).map(x => x[1]));
@@ -221,9 +288,9 @@ export const FILTROS = {
   equipos: {
     lugar: 'datos->>Lugar',
     estados: [
-      { id: 'Por Calibrar', t: 'Por calibrar', p: 'datos->>Estado', v: 'eq.Por Calibrar' },
-      { id: 'Por Certificar', t: 'Por certificar', p: 'datos->>Estado', v: 'eq.Por Certificar' },
-      { id: 'anulacion', t: 'Anulación incompleta', p: 'datos->>Estado', v: 'eq.Anulación Incompleta' },
+      { id: 'Por Calibrar', t: 'Por calibrar', p: 'datos->estados', v: 'cs.["Por Calibrar"]' },
+      { id: 'Por Certificar', t: 'Por certificar', p: 'datos->estados', v: 'cs.["Por Certificar"]' },
+      { id: 'anulacion', t: 'Anulación incompleta', p: 'datos->estados', v: 'cs.["Anulación Incompleta"]' },
     ],
   },
   seguimiento: {
@@ -301,7 +368,7 @@ export const FILTROS = {
 };
 
 // Campo del metrólogo y de "urgente" por sección; secciones cuyo 'orden' son días (para el filtro de atrasados).
-const CAMPO_METROLOGO = { equipos: 'Metrologo', seguimiento: 'metrologo' };
+const CAMPO_METROLOGO = { equipos: 'metrologos', seguimiento: 'metrologo' };   // equipos: lista de la OT agrupada
 const CAMPO_URGENTE = { equipos: 'is_urgente' };
 const ORDEN_ES_DIAS = new Set(['equipos', 'seguimiento', 'envio', 'prioridades', 'mantenimientos', 'programaciones', 'salidas', 'facturacion']);
 export const TIENE_FILTRO = {
@@ -317,7 +384,9 @@ export function filtrosConsulta(seccion, { lugar = '', estado = '', ejecutiva = 
   const e = f.estados.find(o => o.id === estado);
   if (e) out.push(...(e.pv || [[e.p, e.v]]));
   if (ejecutiva) out.push(['ejecutiva_norm', `eq.${normalizar(ejecutiva)}`]);
-  if (metrologo && CAMPO_METROLOGO[seccion]) out.push([`datos->>${CAMPO_METROLOGO[seccion]}`, `eq.${metrologo}`]);
+  if (metrologo && CAMPO_METROLOGO[seccion]) out.push(AGRUPADAS.has(seccion)
+    ? [`datos->${CAMPO_METROLOGO[seccion]}`, `cs.${JSON.stringify([metrologo])}`]
+    : [`datos->>${CAMPO_METROLOGO[seccion]}`, `eq.${metrologo}`]);
   if (urgente && CAMPO_URGENTE[seccion]) out.push([`datos->>${CAMPO_URGENTE[seccion]}`, 'eq.true']);
   if (atrasoMin > 0 && ORDEN_ES_DIAS.has(seccion)) out.push(['orden', `gte.${Number(atrasoMin)}`]);
   return out;
