@@ -2,7 +2,7 @@
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
 import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs, tonoEstado, DESGLOSE, lineaTiempo, gruposDetalle,
-  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia, esPanel, enlace, filtrarTabla, formatoValor, estadoPedido } from './logica.js';
+  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia, esPanel, enlace, filtrarTabla, formatoValor, estadoPedido, AGRUPADAS, RAPIDOS, RAPIDO_TXT, filtrosRapido, etiquetaVence, itemVista } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
@@ -646,13 +646,15 @@ async function pantallaLista(seccion) {
   sessionStorage.removeItem('tc_texto_ini');
   const previa = restaurar ? lista : null;
   lista = { seccion, texto: textoIni ?? (mismo ? lista.texto : ''), estado: desdeInicio ?? (mismo ? lista.estado : (ESTADO_INICIO[seccion] || '')),
-    extra: mismo ? lista.extra : { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: ORDEN_DEFECTO[seccion] || 'antiguos' }, filas: [], total: 0 };
+    extra: mismo ? lista.extra : { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: ORDEN_DEFECTO[seccion] || 'antiguos' },
+    rapido: mismo ? lista.rapido : '', filas: [], total: 0 };
   if (!OPC.cargadas) await cargarOpciones();
   if (conLab && !LABS.length) { try { await cargarLabs(); } catch { return salir('Tu sesión venció. Vuelve a entrar.'); } }
   const estados = FILTROS[seccion].estados;
   $app.innerHTML = encabezado({ titulo: TITULOS[seccion], atras: true, acciones: `<button class="ic" aria-label="Actualizar" id="rec">${svg('recargar')}</button>` }) + `
     <main><div class="buscar">
         <label class="campo">${svg('buscar')}<input id="q" type="search" placeholder="Buscar OT, cliente, equipo..." value="${esc(lista.texto)}" autocomplete="off"></label>
+      ${RAPIDOS[seccion] ? `<div class="rapidos" role="group" aria-label="Filtros rápidos">${RAPIDOS[seccion].map(id => `<button type="button" class="rapido r-${id} ${lista.rapido === id ? 'on' : ''}" data-r="${id}" aria-pressed="${lista.rapido === id}"><span class="r-pt"></span>${RAPIDO_TXT[id]}<b id="rn-${id}"></b></button>`).join('')}</div>` : ''}
       </div>
       <div class="filtros">${FILTROS[seccion].lugar ? selectorLugar('lugar-lista') : ''}
         ${estados.length ? `<select class="filtro" id="estado" aria-label="Estado"><option value="">Todos los estados</option>${estados.map(o => `<option value="${esc(o.id)}" ${o.id === lista.estado ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}</select>` : ''}
@@ -660,6 +662,11 @@ async function pantallaLista(seccion) {
         <button type="button" class="filtro mas-btn" id="masf" aria-haspopup="dialog">${svg('filtros')}<span id="masf-t">${etiquetaExtra()}</span></button>
       </div><div id="aviso"></div><div class="act-lista" id="act-lista"></div><div class="conteo" id="conteo"></div><div id="filas"></div></main>`;
   pintarAntiguedadLista(seccion);
+  document.querySelectorAll('.rapido').forEach(b => b.onclick = () => {
+    lista.rapido = lista.rapido === b.dataset.r ? '' : b.dataset.r;          // tocar de nuevo lo quita
+    document.querySelectorAll('.rapido').forEach(x => { const on = x.dataset.r === lista.rapido; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    cargarFilas(true);
+  });
   let t;
   document.getElementById('q').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { lista.texto = e.target.value; cargarFilas(true); }, 350); });
   document.getElementById('lab')?.addEventListener('click', () => elegirLabs(() => {
@@ -707,7 +714,8 @@ async function cargarFilas(desdeCero) {
   const sinFiltro = !L.texto.trim() && !labsDeLista(L).length && !cuantosExtra();
   const claveCache = `tc_lista_${L.seccion}_${lugarActual() || 'todos'}_${L.estado || 'todos'}`;
   try {
-    const r = await rest(`movil_filas?${consultaFilas({ seccion: L.seccion, texto: L.texto, laboratorio: labsDeLista(L), filtros: filtrosConsulta(L.seccion, { lugar: lugarActual(), estado: L.estado, ...L.extra }), orden: L.extra.orden, desde: L.filas.length, cuantos: POR_PAGINA })}`, { contar: true });
+    if (desdeCero) contarRapidos();
+    const r = await rest(`movil_filas?${consultaFilas({ seccion: L.seccion, texto: L.texto, laboratorio: labsDeLista(L), filtros: filtrosLista(L), orden: L.extra.orden, desde: L.filas.length, cuantos: POR_PAGINA })}`, { contar: true });
     if (L !== lista) return;
     L.filas = L.filas.concat(r.data);
     L.total = r.total ?? L.filas.length;
@@ -728,8 +736,24 @@ async function cargarFilas(desdeCero) {
   pintarFilas();
 }
 
+// Filtros de la lista: los de siempre + el rápido elegido (Vencidos / Vencen hoy / Prioridades).
+function filtrosLista(L, conRapido = true) {
+  return [...filtrosConsulta(L.seccion, { lugar: lugarActual(), estado: L.estado, ...L.extra }), ...(conRapido ? filtrosRapido(L.rapido) : [])];
+}
+
+// Contador de cada filtro rápido con los demás filtros puestos (lo que verías al tocarlo).
+async function contarRapidos() {
+  const L = lista, rs = RAPIDOS[L.seccion];
+  if (!rs) return;
+  const base = filtrosLista(L, false);
+  const ns = await Promise.all(rs.map(id => rest(`movil_filas?${consultaFilas({ seccion: L.seccion, texto: L.texto, laboratorio: labsDeLista(L),
+    filtros: [...base, ...filtrosRapido(id)], cuantos: 1 })}`, { contar: true }).then(r => r.total).catch(() => null)));
+  if (L !== lista) return;
+  rs.forEach((id, i) => { const el = document.getElementById('rn-' + id); if (el) el.textContent = ns[i] == null ? '' : ns[i].toLocaleString('es-PE'); });
+}
+
 function cabeceraFila(r) {
-  return `<div class="fila-1">${r.ot ? `<span class="ot">OT ${esc(r.ot)}</span>` : ''}${r.item ? `<span>Ítem ${esc(r.item)}</span>` : ''}
+  return `<div class="fila-1">${r.ot ? `<span class="ot">OT ${esc(r.ot)}</span>` : ''}${r.n ? `<span class="n-items">${r.n} ítem${r.n === 1 ? '' : 's'}</span>` : r.item ? `<span>Ítem ${esc(r.item)}</span>` : ''}
     ${r.estado ? `<span class="estado t-${r.tono}">${esc(r.estado)}</span>` : ''}</div>`;
 }
 
@@ -738,11 +762,12 @@ function pintarFilas() {
   document.getElementById('conteo').innerHTML = `<span>${L.total.toLocaleString('es-PE')} resultado${L.total === 1 ? '' : 's'}</span><span>Mostrando ${L.filas.length}</span>`;
   const cont = document.getElementById('filas');
   if (!L.filas.length) {
-    cont.innerHTML = `<div class="vacio">${L.texto || labsDeLista(L).length || L.estado || lugarActual() || cuantosExtra() ? 'Nada coincide con los filtros elegidos. Prueba quitando alguno.' : 'No hay registros en esta sección.'}</div>`;
+    cont.innerHTML = `<div class="vacio">${L.texto || labsDeLista(L).length || L.estado || L.rapido || lugarActual() || cuantosExtra() ? 'Nada coincide con los filtros elegidos. Prueba quitando alguno.' : 'No hay registros en esta sección.'}</div>`;
     return;
   }
   cont.innerHTML = L.filas.map((f, i) => {
     const r = resumen(L.seccion, f.datos);
+    if (AGRUPADAS.has(L.seccion) && Array.isArray(f.datos?.items)) return tarjetaOT(f, r, i);
     return `<button class="fila t-${r.tono}" data-i="${i}">${cabeceraFila(r)}
       <div class="fila-tit">${esc(r.titulo)}</div>
       ${r.cliente ? `<div class="fila-cli">${esc(r.cliente)}</div>` : ''}
@@ -758,6 +783,22 @@ function pintarFilas() {
   });
   const mas = document.getElementById('mas');
   if (mas) mas.onclick = () => { mas.disabled = true; mas.textContent = 'Cargando...'; cargarFilas(false); };
+}
+
+// Tarjeta de una OT agrupada: cliente arriba, equipos abajo, estado y vencimiento a la vista.
+function pillVence(iso) {
+  const v = etiquetaVence(iso);
+  return v ? `<span class="vence v-${v.tono || 'ok'}">${svg('reloj')}${esc(v.t)}</span>` : '';
+}
+function tarjetaOT(f, r, i) {
+  const d = f.datos;
+  return `<button class="fila fila-ot t-${r.tono}" data-i="${i}">
+    <div class="fila-1"><span class="ot">OT ${esc(r.ot)}</span><span class="n-items">${r.n} ítem${r.n === 1 ? '' : 's'}</span>${d.is_urgente ? '<span class="urg">Prioridad</span>' : ''}</div>
+    ${r.cliente ? `<div class="fila-tit">${esc(r.cliente)}</div>` : ''}
+    <div class="fila-cli">${esc(r.titulo)}</div>
+    <div class="fila-est">${r.estado ? `<span class="estado t-${r.tono}">${esc(r.estado)}</span>` : ''}${pillVence(d.vence)}</div>
+    ${r.chips.length ? `<div class="fila-meta">${r.chips.filter(c => c !== 'Urgente').map(c => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
+  </button>`;
 }
 
 // ------------------------------------------------------------------ detalle
@@ -811,7 +852,13 @@ async function pantallaDetalle(seccion, clave) {
   const enCabecera = new Set(['OT', 'ot', 'ItemEtiqueta', 'item', 'Estado', 'estado', 'Equipo', 'instrumento', 'Cliente', 'empresa', 'Empresa', 'CRM_Estado']);
   const grupos = gruposDetalle(seccion, d).map(g => ({ ...g, campos: g.campos.filter(([k]) => !enCabecera.has(k)) })).filter(g => g.campos.length).map(g => `<section class="grupo"><h3>${esc(g.titulo)}</h3>${dl(g.campos)}</section>`).join('');
   const mon = montos ? Object.entries(montos).filter(([k]) => k !== 'items') : [];
-  const items = Array.isArray(d.items) ? d.items.map((it, i) => {
+  const agrupada = AGRUPADAS.has(seccion) && Array.isArray(d.items);
+  const items = agrupada ? d.items.map((it, i) => {
+    const v = itemVista(seccion, it), p = montos?.items?.[i]?.PrecioFinal ?? montos?.items?.[i]?.precio;
+    return `<div class="item"><div class="fila-1"><span class="ot">${esc(v.etq)}</span>${v.estado ? `<span class="estado t-${tonoEstado(v.estado)}">${esc(v.estado)}</span>` : ''}</div>
+      <div class="fila-tit">${esc(v.titulo)}</div>
+      ${v.chips.length || it.vence || p != null ? `<div class="fila-meta">${v.chips.map(c => `<span>${esc(c)}</span>`).join('')}${it.vence && it.vence !== d.vence ? pillVence(it.vence) : ''}${p != null ? `<span>${esc(dinero(p))}</span>` : ''}</div>` : ''}</div>`;
+  }).join('') : Array.isArray(d.items) ? d.items.map((it, i) => {
     const p = montos?.items?.[i]?.precio;
     const tono = tonoEstado(it.estado);
     return `<div class="item"><div class="fila-1"><span class="ot">${esc(it.item_etiqueta ? `Ítem ${it.item_etiqueta}` : 'Ítem')}</span>
@@ -820,7 +867,8 @@ async function pantallaDetalle(seccion, clave) {
       <div class="fila-meta">${[it.laboratorio, it.numero_certificado && `Cert. ${it.numero_certificado}`, it.fecha_calibracion && `Calibrado ${it.fecha_calibracion}`,
         it.fecha_entrega && `Entregado ${it.fecha_entrega}`, it.calibrador, p != null && dinero(p)].filter(Boolean).map(c => `<span>${esc(c)}</span>`).join('')}</div></div>`;
   }).join('') : '';
-  cont.innerHTML = `<div class="det-cab">${cabeceraFila(r)}<h2>${esc(r.titulo)}</h2>${r.cliente ? `<div class="fila-cli">${esc(r.cliente)}</div>` : ''}
+  cont.innerHTML = `<div class="det-cab">${cabeceraFila(r)}<h2>${esc(agrupada ? r.cliente || r.titulo : r.titulo)}</h2>${agrupada ? `<div class="fila-cli">${esc(r.titulo)}</div>` : r.cliente ? `<div class="fila-cli">${esc(r.cliente)}</div>` : ''}
+      ${agrupada && (d.vence || d.is_urgente) ? `<div class="fila-est">${d.is_urgente ? '<span class="urg">Prioridad</span>' : ''}${pillVence(d.vence)}</div>` : ''}
       ${tiempo.length ? `<ol class="tiempo">${tiempo.map(x => `<li class="${x.fecha ? 'hecho' : ''}"><b>${esc(x.t)}</b><span>${esc(x.fecha || 'Pendiente')}</span></li>`).join('')}</ol>` : ''}
       <div class="acciones">
         ${r.ot ? `<a class="accion" href="#/ot/${encodeURIComponent(limpiarOT(r.ot))}">${svg('ot')}Ver toda la OT</a>` : ''}
