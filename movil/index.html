@@ -261,6 +261,27 @@ main{padding:14px 14px calc(28px + var(--safe-bot));max-width:720px;margin:0 aut
 .campo svg{width:18px;height:18px;color:var(--tenue);flex-shrink:0}
 .campo input{flex:1;border:0;outline:0;background:transparent;padding:12px 0;min-width:0}
 .filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+/* Filtros rápidos y tarjeta por OT (2026-12-11) */
+.rapidos{display:flex;gap:6px;overflow-x:auto;margin:10px -14px 0;padding:2px 14px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.rapidos::-webkit-scrollbar{display:none}
+.rapido{--c:var(--bad);flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px;border-radius:999px;
+  border:1px solid var(--linea);background:var(--sup);color:var(--tinta);font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.rapido.r-hoy{--c:var(--warn)} .rapido.r-prioridades{--c:#e11d48}
+.rapido .r-pt{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.rapido b{min-width:20px;padding:1px 7px;border-radius:999px;font-size:12px;text-align:center;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
+.rapido b:empty{display:none}
+.rapido.on{background:var(--c);border-color:var(--c);color:#fff}
+.rapido.on .r-pt{background:#fff} .rapido.on b{background:rgba(255,255,255,.25);color:#fff}
+.rapido:focus-visible{outline:2px solid var(--accion);outline-offset:2px}
+.n-items{font-size:12px;color:var(--tenue);font-weight:600}
+.urg{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;color:#e11d48;background:color-mix(in srgb,#e11d48 12%,transparent)}
+.fila-ot .fila-tit{font-size:15.5px}
+.fila-est{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.vence{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;white-space:nowrap;
+  color:var(--tenue);background:color-mix(in srgb,var(--tenue) 10%,transparent)}
+.vence svg{width:13px;height:13px}
+.vence.v-bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.vence.v-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
 .filtros .seg{width:100%}
 .filtro{flex:1 1 140px;height:42px;min-width:0;border:1px solid var(--linea);background:var(--sup);border-radius:10px;padding:0 10px;font-size:14px}
 .labs-btn{text-align:left;cursor:pointer;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
