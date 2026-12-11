@@ -2,7 +2,7 @@
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
 import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs, tonoEstado, DESGLOSE, lineaTiempo, gruposDetalle,
-  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia, esPanel, enlace, filtrarTabla, formatoValor } from './logica.js';
+  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia, esPanel, enlace, filtrarTabla, formatoValor, estadoPedido } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
@@ -123,15 +123,47 @@ async function rest(ruta, { contar = false } = {}) {
   return { data: await r.json(), total: Number.isFinite(total) ? total : null };
 }
 
-async function rpc(fn) {
+async function rpc(fn, args = {}) {
   const r = await fetch(`${C.url}/rest/v1/rpc/${fn}`, {
-    method: 'POST', body: '{}',
+    method: 'POST', body: JSON.stringify(args),
     headers: { apikey: C.anonKey, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json', 'Content-Profile': 'anexo_v5' },
   });
   if (r.status === 401) throw new SinSesion();
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const t = await r.text();
   return t ? JSON.parse(t) : null;
+}
+
+// Botón ↻ (2026-12-11): pide a la PC exportadora los datos de `clave` (sección, 'p_<panel>' o '*' = todas las
+// listas) y recarga cuando llegan. Si la PC no da señales de vida, se avisa y se quedan los últimos datos.
+const pidiendo = new Set();
+async function pedirActualizacion(clave, avisoId, alTerminar) {
+  if (pidiendo.has(clave)) return;
+  pidiendo.add(clave);
+  const vista = location.hash;
+  const pintar = html => { const e = document.getElementById(avisoId); if (e && location.hash === vista) e.innerHTML = html; };
+  const limite = Date.now() + (clave === '*' ? 15 : 5) * 60000;
+  try {
+    let r = await rpc('movil_pedir_actualizacion', { p_clave: clave });
+    for (;;) {
+      const fase = estadoPedido(r).fase;
+      if (fase === 'listo') { if (location.hash === vista) await alTerminar(); return; }
+      if (fase === 'apagada') {                         // recarga lo último que haya y avisa
+        if (location.hash === vista) await alTerminar();
+        return pintar('<div class="aviso">La PC que sube los datos no responde. Se muestran los últimos datos.</div>');
+      }
+      if (Date.now() > limite) return pintar('<div class="aviso">La PC está tardando. Se muestran los últimos datos; intenta en unos minutos.</div>');
+      pintar(`<div class="aviso info">${svg('recargar')}<span>Trayendo datos nuevos${clave === '*' ? ' de todas las listas (puede tardar unos minutos)' : ''}...</span></div>`);
+      await new Promise(ok => setTimeout(ok, 4000));
+      if (location.hash !== vista) return;            // salió de la pantalla: el pedido igual se atiende
+      r = await rpc('movil_estado_pedido', { p_clave: clave });
+    }
+  } catch (err) {
+    if (err instanceof SinSesion) return salir('Tu sesión venció. Vuelve a entrar.');
+    pintar('<div class="aviso">Sin conexión. Intenta de nuevo en un momento.</div>');
+  } finally {
+    pidiendo.delete(clave);
+  }
 }
 
 async function salir(motivo) {
@@ -375,7 +407,7 @@ async function pantallaInicio() {
     </main>`;
   document.getElementById('abrir-menu').onclick = abrirMenu;
   document.getElementById('ver-todo').onclick = verTodo;
-  document.getElementById('rec').onclick = () => pantallaInicio();
+  document.getElementById('rec').onclick = () => pedirActualizacion('*', 'aviso', () => pantallaInicio());
   alCambiarLugar('lugar-ini', () => cargarInicio(secciones));
   const ns = seguidas().length, bs = document.getElementById('b-seguidas');
   if (ns && bs) { bs.textContent = ns; bs.hidden = false; }
@@ -644,7 +676,7 @@ async function pantallaLista(seccion) {
   });
   document.getElementById('masf').classList.toggle('activo', cuantosExtra() > 0);
   if (FILTROS[seccion].lugar) alCambiarLugar('lugar-lista', () => cargarFilas(true));
-  document.getElementById('rec').onclick = () => cargarFilas(true);
+  document.getElementById('rec').onclick = () => pedirActualizacion(seccion, 'aviso', async () => { await cargarFilas(true); pintarAntiguedadLista(seccion); });
   if (previa) {                         // vuelve del detalle: misma lista, mismos resultados, misma posición
     lista.filas = previa.filas; lista.total = previa.total;
     pintarFilas();
@@ -944,8 +976,8 @@ async function pantallaPanel(id) {
   const clave = 'p_' + id;
   if (!(perfil.secciones || []).includes(clave)) { location.hash = ''; return; }
   $app.innerHTML = encabezado({ titulo: TITULOS[clave] || id, atras: true, acciones: `<button class="ic" aria-label="Actualizar" id="rec-p">${svg('recargar')}</button>` })
-    + `<main class="panel"><p class="act-lista" id="act-p"><span class="punto"></span>Cargando...</p><div id="cuerpo-p">${'<div class="esq"></div>'.repeat(4)}</div></main>`;
-  document.getElementById('rec-p').onclick = () => pantallaPanel(id);
+    + `<main class="panel"><div id="aviso-p"></div><p class="act-lista" id="act-p"><span class="punto"></span>Cargando...</p><div id="cuerpo-p">${'<div class="esq"></div>'.repeat(4)}</div></main>`;
+  document.getElementById('rec-p').onclick = () => pedirActualizacion(clave, 'aviso-p', () => pantallaPanel(id));
   const nivel = perfil.ve_reservado ? 'reservado' : 'publico';
   const cache = 'tc_panel_' + clave;
   let fila = null;
