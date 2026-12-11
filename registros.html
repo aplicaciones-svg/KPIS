@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<!--
+  REGISTROS_CAMPO_V1 -- Reporte interactivo de Registros de Campo (pedido del usuario 2026-12-11).
+  Dos usos con el MISMO archivo:
+    1) Descargado desde el dashboard (Certificaciones > Registros de Campo > Descargar > Reporte interactivo): los datos
+       van incrustados en EMBEBIDO; funciona sin internet.
+    2) Publicado como los de KPIs: el dashboard sube <token>.json al bucket de Supabase (reportes_web.py) y esta página,
+       subida al repo de GitHub Pages junto a index.html, lo lee con ?token=. La marca REGISTROS_CAMPO_V1 es la que busca
+       reportes_web.pagina_publicada() para saber que la página ya está en línea.
+  Gráficos sin librerías (SVG/HTML), colores de la paleta validada (estado: a tiempo / con demora / pendiente / observado).
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registros de Campo · Reporte interactivo</title>
+<style>
+.rc-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --surface-2: #f3f4f6;
+  --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,.10);
+  --s1: #257de0; --s1-soft: rgba(37,125,224,.12);
+  --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --serious: #f18a59; --muted: #9ca3af;
+  --up-good: #006c10; --down-bad: #b42318;
+  --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #6aabf1; --seq-4: #338ced; --seq-5: #2370cd; --seq-6: #1757ac; --seq-7: #0e3d7e;
+  --ord-1: #84b9f3; --ord-2: #519ced; --ord-3: #2370cd; --ord-4: #1757ac; --ord-5: #0e3d7e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .rc-root {
+    color-scheme: dark; --page: #0b0b0b; --surface: #191919; --surface-2: #222222;
+    --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10);
+    --s1: #338ced; --s1-soft: rgba(51,140,237,.16); --up-good: #53c556; --down-bad: #ff7b72;
+    --ord-1: #6aabf1; --ord-2: #338ced; --ord-3: #2370cd; --ord-4: #1b64be; --ord-5: #1757ac;
+  }
+}
+:root[data-theme="dark"] .rc-root {
+  color-scheme: dark; --page: #0b0b0b; --surface: #191919; --surface-2: #222222;
+  --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,.10);
+  --s1: #338ced; --s1-soft: rgba(51,140,237,.16); --up-good: #53c556; --down-bad: #ff7b72;
+  --ord-1: #6aabf1; --ord-2: #338ced; --ord-3: #2370cd; --ord-4: #1b64be; --ord-5: #1757ac;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.rc-root { background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a, .lnk { color: var(--s1); cursor: pointer; text-decoration: none; }
+.lnk:hover, .lnk:focus-visible { text-decoration: underline; outline: none; }
+button { font: inherit; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 18px 20px 60px; }
+header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+header.top h1 { font-size: 1.45rem; margin: 0; letter-spacing: -.01em; }
+header.top .sub { color: var(--ink-2); font-size: .86rem; margin-top: 2px; }
+.acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { height: 34px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--ring); background: var(--surface); color: var(--ink); font-weight: 600; font-size: .82rem; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.btn:hover { border-color: var(--s1); }
+.btn.prim { background: var(--s1); color: #fff; border-color: var(--s1); }
+.filtros { position: sticky; top: 0; z-index: 20; background: var(--page); padding: 8px 0 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--grid); }
+.filtros select, .filtros input { height: 34px; border-radius: 9px; border: 1px solid var(--ring); background: var(--surface); color: var(--ink); padding: 0 10px; font-size: .84rem; }
+.filtros input { flex: 1; min-width: 200px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: .76rem; padding: 3px 4px 3px 10px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--ring); }
+.chip button { border: 0; background: none; color: var(--ink-2); cursor: pointer; font-size: .95rem; padding: 0 5px; }
+.grid { display: grid; gap: 14px; }
+.kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 14px 0; }
+.kpi { background: var(--surface); border: 1px solid var(--ring); border-radius: 14px; padding: 12px 14px; cursor: pointer; }
+.kpi:hover, .kpi:focus-visible { border-color: var(--s1); outline: none; }
+.kpi .v { font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.kpi .t { font-size: .78rem; color: var(--ink-2); margin-top: 2px; }
+.kpi .d { font-size: .74rem; margin-top: 4px; font-weight: 600; }
+.d.bien { color: var(--up-good); } .d.mal { color: var(--down-bad); } .d.igual { color: var(--ink-2); }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+.card h2 { font-size: .98rem; margin: 0; }
+.card .cap { color: var(--ink-2); font-size: .76rem; margin: 2px 0 10px; }
+.card-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.tbtn { border: 1px solid var(--ring); background: none; color: var(--ink-2); border-radius: 7px; font-size: .72rem; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
+.dos { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
+.hallazgos { margin: 0 0 14px; }
+.hallazgos ol { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.hallazgos li { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.hallazgos .ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .8rem; color: #fff; }
+.hallazgos .acc { color: var(--ink-2); font-size: .78rem; margin-top: 2px; }
+.leyenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: .76rem; color: var(--ink-2); margin: 0 0 8px; }
+.leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+svg text { fill: var(--ink-2); font-size: 11px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+svg .val { fill: var(--ink); font-weight: 600; }
+.hit { cursor: pointer; }
+.hit:hover > .mark, .hit:focus-visible > .mark { filter: brightness(1.08); }
+.hb { display: grid; grid-template-columns: minmax(90px, 30%) 1fr 96px; gap: 8px; align-items: center; padding: 4px 4px; border-radius: 8px; cursor: pointer; }
+.hb:hover, .hb:focus-visible { background: var(--surface-2); outline: none; }
+.hb .n { font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb .barra { height: 12px; background: transparent; position: relative; }
+.hb .barra b { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--c, var(--s1)); }
+.hb .x { font-size: .78rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.corte { border-top: 1px solid var(--axis); margin: 4px 0; position: relative; }
+.corte span { position: absolute; right: 0; top: -9px; background: var(--surface); padding: 0 6px; font-size: .7rem; color: var(--ink-2); }
+table.t { width: 100%; border-collapse: collapse; font-size: .8rem; }
+table.t th { text-align: left; color: var(--ink-2); font-weight: 600; font-size: .74rem; padding: 7px 8px; border-bottom: 1px solid var(--axis); white-space: nowrap; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--surface); }
+table.t td { padding: 6px 8px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; vertical-align: top; }
+table.t tr:hover td { background: var(--surface-2); }
+.est { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.est i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; }
+.heat { border-collapse: separate; border-spacing: 2px; font-size: .74rem; }
+.heat td, .heat th { text-align: center; padding: 0; }
+.heat th { color: var(--ink-2); font-weight: 500; padding: 2px 4px; white-space: nowrap; }
+.heat th.nom { text-align: right; padding-right: 8px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.heat td div { width: 54px; height: 26px; border-radius: 4px; display: grid; place-items: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+.heat td div.vacio { background: var(--surface-2); color: var(--ink-2); cursor: default; }
+.grupos details { border: 1px solid var(--ring); border-radius: 10px; margin-bottom: 8px; background: var(--surface); }
+.grupos summary { list-style: none; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 1fr repeat(6, minmax(60px, auto)); gap: 10px; align-items: center; }
+.grupos summary::-webkit-details-marker { display: none; }
+.grupos summary .nom { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grupos summary .m { font-size: .76rem; color: var(--ink-2); text-align: right; white-space: nowrap; }
+.grupos summary .m b { color: var(--ink); font-size: .86rem; }
+.grupos .in { padding: 0 12px 12px; overflow-x: auto; }
+.avance { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; min-width: 70px; }
+.avance b { display: block; height: 100%; background: var(--good); }
+#tip { position: fixed; z-index: 100; pointer-events: none; background: var(--ink); color: var(--surface); font-size: .76rem; padding: 6px 9px; border-radius: 7px; max-width: 280px; opacity: 0; transition: opacity .08s; white-space: pre-line; }
+#cajon { position: fixed; inset: 0; z-index: 60; display: none; }
+#cajon.on { display: block; }
+#cajon .velo { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+#cajon .panel { position: absolute; right: 0; top: 0; bottom: 0; width: min(1100px, 96vw); background: var(--page); box-shadow: -12px 0 40px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+#cajon .ph { padding: 14px 18px 10px; border-bottom: 1px solid var(--grid); background: var(--surface); }
+#cajon .migas { font-size: .78rem; color: var(--ink-2); margin-bottom: 4px; }
+#cajon .migas .lnk { margin-right: 4px; }
+#cajon .pb { overflow: auto; padding: 12px 18px 24px; flex: 1; }
+.vacio-txt { color: var(--ink-2); font-size: .82rem; padding: 14px 4px; }
+.nota { color: var(--ink-2); font-size: .74rem; margin-top: 18px; }
+@media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .dos { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grupos summary { grid-template-columns: 1fr repeat(3, auto); } .grupos summary .m.ext { display: none; } }
+@media print {
+  .filtros, .acciones, .tbtn, #cajon { display: none !important; }
+  .card, .kpi { break-inside: avoid; }
+  body.rc-root { background: #fff; }
+  .grupos details { break-inside: avoid; }
+}
+</style>
+</head>
+<body class="rc-root">
+<div class="wrap" id="app"><div class="vacio-txt">Cargando reporte…</div></div>
+<div id="tip" role="tooltip"></div>
+<div id="cajon" aria-hidden="true"><div class="velo"></div><div class="panel" role="dialog" aria-modal="true" aria-labelledby="cajon-t">
+  <div class="ph"><div class="migas" id="cajon-migas"></div>
+    <div style="display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap">
+      <h2 id="cajon-t" style="margin:0; font-size:1.1rem"></h2>
+      <div class="acciones"><select id="cajon-agr" class="btn" title="Agrupar este desglose"></select>
+        <button class="btn" id="cajon-xls">Exportar a Excel</button><button class="btn" id="cajon-x">Cerrar</button></div></div>
+    <div class="sub" id="cajon-s" style="color:var(--ink-2); font-size:.8rem; margin-top:4px"></div></div>
+  <div class="pb" id="cajon-b"></div></div></div>
+
+<script>
+const EMBEBIDO = /*__RC_DATOS__*/null;
+const SUPABASE_URL = 'https://zrdlvykhircycpxqjlug.supabase.co';
+const SUPABASE_BUCKET = 'ReportesSeguimientoOperativo';
+const META_PCT = 90;
+
+const ESTADOS = {
+  a_tiempo:         { txt: 'Recibido a tiempo',    c: 'var(--good)' },
+  con_demora:       { txt: 'Recibido con demora',  c: 'var(--warning)' },
+  pendiente_demora: { txt: 'Pendiente con demora', c: 'var(--critical)' },
+  en_plazo:         { txt: 'Pendiente en plazo',   c: 'var(--s1)' },
+  observado:        { txt: 'Observado',            c: 'var(--serious)' },
+  en_servicio:      { txt: 'En servicio',          c: 'var(--muted)' },
+};
+const GRUPO_ESTADO = {
+  todos: ['Todos los estados', () => true],
+  abiertos: ['Pendientes y observados', e => e === 'en_plazo' || e === 'pendiente_demora' || e === 'observado'],
+  demora: ['Con demora (recibidos o pendientes)', e => e === 'con_demora' || e === 'pendiente_demora'],
+  observado: ['Observados', e => e === 'observado'],
+  recibidos: ['Recibidos', e => e === 'a_tiempo' || e === 'con_demora'],
+};
+const AGRUPAR = { ot: 'OT', metrologo: 'Metrólogo', laboratorio: 'Laboratorio', empresa: 'Empresa', motivo: 'Motivo de observación', dia: 'Día de calibración', estado: 'Estado' };
+const REC = e => e === 'a_tiempo' || e === 'con_demora';
+const ABIERTO = e => e === 'en_plazo' || e === 'pendiente_demora' || e === 'observado';
+const TARDE = i => i.estado === 'con_demora' || i.estado === 'pendiente_demora' || (i.estado === 'observado' && i.vencido);
+
+let D = null, EQ = [], F = { metrologo: '', laboratorio: '', empresa: '', estado: 'todos', q: '', ambito: 'periodo' }, AGR = 'ot';
+
+// ---------- utilidades ----------
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const dmy = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
+const dmyHm = iso => iso ? `${dmy(iso)} ${iso.slice(11, 16)}` : '';
+const fmt = (n, d = 0) => (n === null || n === undefined || Number.isNaN(n)) ? '—' : Number(n).toLocaleString('es-PE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const isoDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const lunes = iso => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDe(d); };
+const mas = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDe(d); };
+const diasEntre = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+const DIAS_SEM = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function cuantil(v, q) { if (!v.length) return null; const s = [...v].sort((a, b) => a - b); const p = (s.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p); return s[lo] + (s[hi] - s[lo]) * (p - lo); }
+const prom = v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+const pctAT = l => { const r = l.filter(i => REC(i.estado)); return r.length ? 100 * r.filter(i => i.estado === 'a_tiempo').length / r.length : null; };
+const llegados = l => l.filter(i => i.recibido_en || i.obs_en);
+const tasaObs = l => { const g = llegados(l); return g.length ? 100 * g.filter(i => i.obs_en).length / g.length : null; };
+
+// ---------- datos ----------
+async function cargar() {
+  const app = document.getElementById('app');
+  if (EMBEBIDO) { D = EMBEBIDO; return iniciar(); }
+  const token = new URLSearchParams(location.search).get('token') || '';
+  if (!/^[A-Za-z0-9_-]{16,100}$/.test(token)) { app.innerHTML = '<div class="vacio-txt">Link inválido o incompleto.</div>'; return; }
+  try {
+    const r = await fetch(`${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/${encodeURIComponent(token)}.json`, { cache: 'no-store' });
+    if (!r.ok) { app.innerHTML = `<div class="vacio-txt">${r.status === 404 ? 'Este reporte no existe o ya venció.' : 'No se pudo cargar el reporte (error de red).'}</div>`; return; }
+    D = await r.json(); iniciar();
+  } catch (e) { app.innerHTML = '<div class="vacio-txt">No se pudo cargar el reporte. Revisa tu conexión a internet.</div>'; }
+}
+
+function iniciar() {
+  EQ = [];
+  (D.filas || []).forEach(o => o.items.forEach(i => EQ.push({ ...i, ot: o.ot, empresa: o.empresa, lideres: o.lideres || [], ot_total: o.items.length })));
+  Object.assign(F, D.filtros_iniciales || {});
+  if (!GRUPO_ESTADO[F.estado]) F.estado = 'todos';
+  const len = diasEntre(D.desde, D.hasta) + 1;
+  D._pdesde = mas(D.desde, -len); D._phasta = mas(D.desde, -1); D._len = len;
+  pintar();
+}
+
+// Equipos que pasan los filtros (sin el de estado ni el de periodo)
+function base() {
+  const q = norm(F.q);
+  return EQ.filter(i => (!F.metrologo || i.metrologo === F.metrologo) && (!F.laboratorio || i.laboratorio === F.laboratorio) &&
+    (!F.empresa || i.empresa === F.empresa) && (!q || norm(`${i.ot} ${i.empresa} ${i.metrologo} ${i.instrumento} ${i.serie} ${i.etiqueta} ${i.obs_motivo}`).includes(q)));
+}
+const enPeriodo = (i, a, b) => i.base_iso >= a && i.base_iso <= b;
+// Alcance del reporte: equipos del periodo + los pendientes/observados de antes (a la fecha)
+function alcance(b) { return F.ambito === 'todo' ? b : b.filter(i => enPeriodo(i, D.desde, D.hasta) || ABIERTO(i.estado)); }
+
+// ---------- tooltip y cajón de desglose ----------
+const tip = document.getElementById('tip');
+document.addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (!t) return; tip.textContent = t.dataset.tip; tip.style.opacity = 1; });
+document.addEventListener('mousemove', e => { if (tip.style.opacity === '1') { const x = Math.min(e.clientX + 14, innerWidth - 290); tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; } });
+document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip]')) tip.style.opacity = 0; });
+document.addEventListener('focusin', e => { const t = e.target.closest('[data-tip]'); if (!t) return; const r = t.getBoundingClientRect(); tip.textContent = t.dataset.tip; tip.style.left = Math.min(r.left, innerWidth - 290) + 'px'; tip.style.top = (r.bottom + 6) + 'px'; tip.style.opacity = 1; });
+document.addEventListener('focusout', () => { tip.style.opacity = 0; });
+
+const DES = []; // pila de desgloses: {titulo, sub, lista}
+const ENL = []; // enlaces registrados: id -> {titulo, sub, lista()}
+function enlace(titulo, sub, fn) { ENL.push({ titulo, sub, fn }); return ENL.length - 1; }
+function abrirEnlace(id, apilar) { const e = ENL[id]; if (!e) return; abrirDesglose(e.titulo, e.sub, e.fn(), apilar); }
+document.addEventListener('click', e => { const t = e.target.closest('[data-enl]'); if (!t) return; e.preventDefault(); abrirEnlace(+t.dataset.enl, !!t.closest('#cajon')); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') cerrarCajon();
+  const t = e.target.closest('[data-enl]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirEnlace(+t.dataset.enl, !!t.closest('#cajon')); }
+});
+const lnk = (id, html, tipTxt) => `<span class="lnk" role="link" tabindex="0" data-enl="${id}"${tipTxt ? ` data-tip="${esc(tipTxt)}"` : ''}>${html}</span>`;
+
+function abrirDesglose(titulo, sub, lista, apilar) {
+  if (!apilar) DES.length = 0;
+  DES.push({ titulo, sub, lista, agr: DES.length ? DES[DES.length - 1].agr : 'ninguno' });
+  pintarCajon();
+}
+function pintarCajon() {
+  const c = document.getElementById('cajon'), top = DES[DES.length - 1];
+  c.classList.add('on'); c.setAttribute('aria-hidden', 'false');
+  document.getElementById('cajon-t').textContent = top.titulo;
+  document.getElementById('cajon-s').textContent = `${top.lista.length} equipo${top.lista.length !== 1 ? 's' : ''}${top.sub ? ' · ' + top.sub : ''}`;
+  document.getElementById('cajon-migas').innerHTML = DES.map((d, i) => i < DES.length - 1 ? `<span class="lnk" data-miga="${i}">${esc(d.titulo)}</span> ›` : '').join(' ') || 'Desglose';
+  document.querySelectorAll('[data-miga]').forEach(m => m.onclick = () => { DES.length = +m.dataset.miga + 1; pintarCajon(); });
+  const sel = document.getElementById('cajon-agr');
+  sel.innerHTML = `<option value="ninguno">Sin agrupar</option>` + Object.entries(AGRUPAR).map(([k, v]) => `<option value="${k}" ${top.agr === k ? 'selected' : ''}>Agrupar por ${k === 'ot' ? 'OT' : v.toLowerCase()}</option>`).join('');
+  sel.value = top.agr;
+  sel.onchange = () => { top.agr = sel.value; pintarCajon(); };
+  document.getElementById('cajon-b').innerHTML = top.agr === 'ninguno' ? tablaEquipos(top.lista) : htmlGrupos(top.lista, top.agr, true);
+  document.getElementById('cajon-x').onclick = cerrarCajon;
+  document.querySelector('#cajon .velo').onclick = cerrarCajon;
+  document.getElementById('cajon-xls').onclick = () => exportar(top.lista, top.titulo);
+  activarOrden(document.getElementById('cajon-b'));
+}
+function cerrarCajon() { const c = document.getElementById('cajon'); c.classList.remove('on'); c.setAttribute('aria-hidden', 'true'); DES.length = 0; }
+
+// ---------- tabla de equipos (ordenable) ----------
+const COLS = [
+  ['ot', 'OT'], ['etiqueta', 'Ítem'], ['instrumento', 'Instrumento'], ['serie', 'Serie'], ['metrologo', 'Metrólogo'], ['laboratorio', 'Laboratorio'],
+  ['base_iso', 'Calibración'], ['estado', 'Estado'], ['dias', 'Días'], ['entrega', 'Entrega'], ['obs_motivo', 'Observación'],
+];
+function celda(i, k) {
+  if (k === 'base_iso') return dmy(i.base_iso) + (i.base_origen === 'app' ? ' <span style="color:var(--ink-2)">(App)</span>' : '');
+  if (k === 'estado') { const e = ESTADOS[i.estado] || ESTADOS.en_plazo; return `<span class="est" style="--c:${e.c}"><i></i>${e.txt}</span>`; }
+  if (k === 'dias') return i.estado === 'en_servicio' ? '—' : i.dias;
+  if (k === 'entrega') return i.entrega ? dmyHm(i.entrega) + (i.levantado_en ? ' <span style="color:var(--ink-2)">(levantada)</span>' : '') : (i.recibido_en ? `<span style="color:var(--ink-2)">llegó ${dmyHm(i.recibido_en)}</span>` : '—');
+  if (k === 'obs_motivo') return i.obs_motivo ? `${esc(i.obs_motivo)}${i.obs_nota ? `<div style="color:var(--ink-2); font-size:.74rem">${esc(i.obs_nota)}</div>` : ''}` : '';
+  return esc(i[k]);
+}
+function tablaEquipos(lista) {
+  if (!lista.length) return '<div class="vacio-txt">Sin equipos.</div>';
+  const filas = lista.slice(0, 3000);
+  return `<table class="t" data-ordenable><thead><tr>${COLS.map(([k, t]) => `<th data-k="${k}">${t}</th>`).join('')}</tr></thead><tbody>
+    ${filas.map(i => `<tr>${COLS.map(([k]) => `<td data-v="${esc(k === 'dias' ? String(i.dias).padStart(4, '0') : (i[k] ?? ''))}">${celda(i, k)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    ${lista.length > filas.length ? `<div class="vacio-txt">Se muestran ${filas.length} de ${lista.length}. Exporta a Excel para ver todos.</div>` : ''}`;
+}
+function activarOrden(cont) {
+  cont.querySelectorAll('table[data-ordenable] th').forEach(th => th.onclick = () => {
+    const t = th.closest('table'), tb = t.tBodies[0], idx = [...th.parentNode.children].indexOf(th), dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
+    t.querySelectorAll('th').forEach(x => delete x.dataset.dir); th.dataset.dir = dir;
+    [...tb.rows].sort((a, b) => { const x = a.cells[idx].dataset.v, y = b.cells[idx].dataset.v; return (dir === 'asc' ? 1 : -1) * x.localeCompare(y, 'es', { numeric: true }); }).forEach(r => tb.appendChild(r));
+  });
+}
+
+// ---------- agrupaciones ----------
+function claveGrupo(i, agr) {
+  if (agr === 'motivo') return i.obs_motivo || '(sin observación)';
+  if (agr === 'dia') return i.base_iso;
+  if (agr === 'estado') return (ESTADOS[i.estado] || {}).txt || i.estado;
+  return i[agr] || '(sin dato)';
+}
+function resumenGrupo(l) {
+  const ent = l.filter(i => i.entrega).length;
+  return { n: l.length, ent, pend: l.filter(i => i.estado === 'en_plazo' || i.estado === 'pendiente_demora').length, obs: l.filter(i => i.estado === 'observado').length,
+           tarde: l.filter(TARDE).length, pct: pctAT(l), med: cuantil(l.filter(i => REC(i.estado)).map(i => i.dias), .5) };
+}
+function htmlGrupos(lista, agr, enCajon) {
+  const g = {};
+  lista.forEach(i => (g[claveGrupo(i, agr)] = g[claveGrupo(i, agr)] || []).push(i));
+  const orden = Object.entries(g).map(([k, l]) => [k, l, resumenGrupo(l)]).sort((a, b) => agr === 'dia' ? a[0].localeCompare(b[0]) : (b[2].tarde + b[2].obs) - (a[2].tarde + a[2].obs) || b[2].n - a[2].n);
+  if (!orden.length) return '<div class="vacio-txt">Sin equipos con estos filtros.</div>';
+  return `<div class="grupos">${orden.map(([k, l, r]) => {
+    const nom = agr === 'dia' ? `${dmy(k)} (${DIAS_SEM[new Date(k + 'T00:00:00').getDay()]})` : k;
+    const ot = agr === 'ot' ? l[0] : null;
+    return `<details${orden.length === 1 ? ' open' : ''}><summary>
+      <span class="nom" title="${esc(nom)}">${esc(nom)}${ot ? ` <span style="color:var(--ink-2); font-weight:400">· ${esc(ot.empresa)}</span>` : ''}</span>
+      <span class="m"><b>${r.n}</b> equipos</span>
+      <span class="m"><div class="avance" data-tip="${r.ent} de ${r.n} entregados"><b style="width:${Math.round(100 * r.ent / r.n)}%"></b></div>${r.ent}/${r.n}</span>
+      <span class="m">${r.pend ? `<b style="color:var(--critical)">${r.pend}</b>` : '<b>0</b>'} pend.</span>
+      <span class="m ext">${r.obs ? `<b style="color:var(--serious)">${r.obs}</b>` : '<b>0</b>'} obs.</span>
+      <span class="m ext"><b>${r.tarde}</b> con demora</span>
+      <span class="m ext"><b>${r.pct === null ? '—' : fmt(r.pct) + ' %'}</b> a tiempo</span>
+    </summary><div class="in">${tablaEquipos(l)}</div></details>`;
+  }).join('')}</div>`;
+}
+
+// ---------- exportar ----------
+function filasExport(lista) {
+  return lista.map(i => ({ OT: i.ot, Empresa: i.empresa, 'Ítem': i.etiqueta, Instrumento: i.instrumento, Serie: i.serie, 'Metrólogo': i.metrologo, Laboratorio: i.laboratorio,
+    'Fecha de calibración': dmy(i.base_iso) + (i.base_origen === 'app' ? ' (App)' : ''), Estado: (ESTADOS[i.estado] || {}).txt || i.estado, 'Días': i.estado === 'en_servicio' ? '' : i.dias,
+    'Llegó': dmyHm(i.recibido_en), 'Observación': i.obs_motivo || '', Detalle: i.obs_nota || '', 'Observado el': dmyHm(i.obs_en), 'Levantado el': dmyHm(i.levantado_en), 'Entrega efectiva': dmyHm(i.entrega) }));
+}
+function cargarXLSX() {
+  if (window.XLSX) return Promise.resolve(true);
+  return new Promise(ok => { const s = document.createElement('script'); s.src = 'https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js'; s.onload = () => ok(true); s.onerror = () => ok(false); document.head.appendChild(s); setTimeout(() => ok(!!window.XLSX), 8000); });
+}
+async function exportar(lista, titulo) {
+  const filas = filasExport(lista), nombre = `Registros_Campo_${(titulo || 'detalle').replace(/[^\wÁÉÍÓÚáéíóúñÑ-]+/g, '_').slice(0, 50)}`;
+  if (await cargarXLSX()) {
+    const ws = XLSX.utils.json_to_sheet(filas), n = filas.length + 1;
+    XLSX.utils.sheet_add_aoa(ws, [['Total', `${filas.length} equipos`]], { origin: `A${n + 1}` });
+    ws[`J${n + 1}`] = { t: 'n', f: `SUM(J2:J${n})` };   // días (suma), total como fórmula
+    ws['!ref'] = `A1:P${n + 1}`; ws['!autofilter'] = { ref: `A1:P${n}` };
+    ws['!cols'] = [10, 30, 8, 24, 14, 20, 13, 16, 20, 6, 17, 24, 28, 17, 17, 17].map(w => ({ wch: w }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Equipos'); XLSX.writeFile(wb, nombre + '.xlsx');
+  } else {
+    // Sin internet: CSV que Excel abre directo (con la fila de total)
+    const cab = Object.keys(filas[0] || { OT: '' });
+    const lin = [cab.join(';'), ...filas.map(f => cab.map(k => `"${String(f[k] ?? '').replace(/"/g, '""')}"`).join(';')), `"Total";"${filas.length} equipos"`];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lin.join('\r\n')], { type: 'text/csv' })); a.download = nombre + '.csv'; a.click();
+  }
+}
+
+// ---------- gráficos ----------
+function tarjeta(id, titulo, cap, cuerpo, tabla) {
+  return `<section class="card" id="${id}"><div class="card-h"><div><h2>${titulo}</h2><div class="cap">${cap}</div></div>
+    ${tabla ? `<button class="tbtn" data-tabla="${id}" aria-expanded="false">Ver tabla</button>` : ''}</div>
+    <div class="cuerpo">${cuerpo}</div>${tabla ? `<div class="tabla" hidden>${tabla}</div>` : ''}</section>`;
+}
+const tablaSimple = (cab, filas) => `<table class="t"><thead><tr>${cab.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${filas.map(f => `<tr>${f.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+// Barras horizontales (ranking / pareto) en HTML: color de un solo tono, corte del 80 %
+function barrasH(filas, opts = {}) {
+  if (!filas.length) return `<div class="vacio-txt">${opts.vacio || 'Sin datos.'}</div>`;
+  const max = Math.max(...filas.map(f => f.v), 1), total = filas.reduce((a, f) => a + f.v, 0);
+  let acum = 0, corte = false;
+  return filas.map(f => {
+    acum += f.v;
+    let linea = '';
+    if (opts.pareto && !corte && acum / total >= .8) { corte = true; linea = `<div class="corte"><span>${fmt(100 * acum / total)} % del total hasta aquí</span></div>`; }
+    return `<div class="hb" role="link" tabindex="0" data-enl="${f.enl}" data-tip="${esc(f.tip || '')}"><span class="n" title="${esc(f.n)}">${esc(f.n)}</span>
+      <span class="barra"><b style="width:${Math.max(2, 100 * f.v / max)}%; ${f.c ? `--c:${f.c}` : ''}"></b></span><span class="x">${f.x ?? fmt(f.v)}</span></div>${linea}`;
+  }).join('');
+}
+
+// Columnas (SVG) con eje, para histogramas y antigüedad. Un solo eje.
+function columnas(filas, opts = {}) {
+  if (!filas.some(f => f.v > 0)) return `<div class="vacio-txt">${opts.vacio || 'Sin datos.'}</div>`;
+  const W = 520, H = 210, L = 34, B = 26, T = 18, R = 8, max = Math.max(...filas.map(f => f.v), 1);
+  const paso = (W - L - R) / filas.length, bw = Math.min(46, paso - 6);
+  const y = v => H - B - (v / max) * (H - B - T);
+  const ticks = [0, Math.ceil(max / 2), max];
+  let s = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)" stroke-width="1"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('');
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  filas.forEach((f, i) => {
+    const x = L + paso * i + (paso - bw) / 2, h = y(0) - y(f.v);
+    s += `<g class="hit" role="link" tabindex="0" data-enl="${f.enl}" data-tip="${esc(f.tip || `${f.n}: ${f.v}`)}"><rect x="${L + paso * i}" y="${T}" width="${paso}" height="${H - B - T}" fill="transparent"/>
+      ${f.v ? `<path class="mark" d="M${x},${y(0)} V${y(f.v) + 4} Q${x},${y(f.v)} ${x + 4},${y(f.v)} H${x + bw - 4} Q${x + bw},${y(f.v)} ${x + bw},${y(f.v) + 4} V${y(0)} Z" fill="${f.c || 'var(--s1)'}"/>` : ''}
+      ${f.v ? `<text class="val" x="${x + bw / 2}" y="${y(f.v) - 5}" text-anchor="middle">${f.v}</text>` : ''}
+      <text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${esc(f.n)}</text></g>`;
+  });
+  (opts.marcas || []).forEach(m => { const x = L + paso * m.pos; s += `<line x1="${x}" x2="${x}" y1="${T - 6}" y2="${y(0)}" stroke="var(--ink-2)" stroke-width="1"/><text x="${x + 4}" y="${T - 8 + (m.dy || 0)}" style="fill:var(--ink)">${esc(m.t)}</text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(opts.aria || '')}">${s}</svg>`;
+}
+
+// Línea del % a tiempo por semana con la meta; puntos con enlace
+function lineaSemanal(sem) {
+  const con = sem.filter(s => s.pct !== null);
+  if (!con.length) return '<div class="vacio-txt">Todavía no hay entregas registradas para calcular el % a tiempo. Se llena a medida que se marquen recepciones.</div>';
+  const W = 620, H = 220, L = 38, B = 28, T = 14, R = 16, paso = sem.length > 1 ? (W - L - R) / (sem.length - 1) : 0;
+  const x = i => sem.length > 1 ? L + paso * i : (L + W - R) / 2, y = v => H - B - (v / 100) * (H - B - T);
+  let s = [0, 50, 100].map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t} %</text>`).join('');
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(META_PCT)}" y2="${y(META_PCT)}" stroke="var(--good)" stroke-width="1.5"/><text x="${W - R}" y="${y(META_PCT) - 5}" text-anchor="end" style="fill:var(--ink)">Meta ${META_PCT} %</text>`;
+  const pts = sem.map((s2, i) => s2.pct === null ? null : [x(i), y(s2.pct)]);
+  let d = '', abierto = false;
+  pts.forEach(p => { if (!p) { abierto = false; return; } d += (abierto ? ' L' : ' M') + p.join(','); abierto = true; });
+  s += `<path d="${d}" fill="none" stroke="var(--s1)" stroke-width="2"/>`;
+  sem.forEach((s2, i) => {
+    s += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${dmy(s2.semana).slice(0, 5)}</text>`;
+    if (s2.pct === null) return;
+    s += `<g class="hit" role="link" tabindex="0" data-enl="${s2.enl}" data-tip="${esc(`Semana del ${dmy(s2.semana)}\n${fmt(s2.pct)} % a tiempo (${s2.at} de ${s2.rec} recibidos)`)}"><circle cx="${x(i)}" cy="${y(s2.pct)}" r="14" fill="transparent"/><circle class="mark" cx="${x(i)}" cy="${y(s2.pct)}" r="5" fill="var(--s1)" stroke="var(--surface)" stroke-width="2"/></g>`;
+  });
+  const u = con[con.length - 1];
+  s += `<text class="val" x="${Math.min(pts.filter(Boolean).slice(-1)[0][0] + 8, W - R - 30)}" y="${y(u.pct) - 9}">${fmt(u.pct)} %</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Porcentaje a tiempo por semana">${s}</svg>`;
+}
+
+// Columnas apiladas por semana: a tiempo / con demora / pendiente / observado (orden validado)
+const APILADO = [['a_tiempo', 'A tiempo', 'var(--good)', i => i.estado === 'a_tiempo'], ['con_demora', 'Con demora', 'var(--warning)', i => i.estado === 'con_demora'],
+                 ['pendiente', 'Pendiente', 'var(--critical)', i => i.estado === 'en_plazo' || i.estado === 'pendiente_demora'], ['observado', 'Observado', 'var(--serious)', i => i.estado === 'observado']];
+function apiladoSemanal(sem) {
+  if (!sem.length) return '<div class="vacio-txt">Sin datos.</div>';
+  const W = 620, H = 220, L = 38, B = 28, T = 14, R = 8, max = Math.max(...sem.map(s => s.total), 1);
+  const paso = (W - L - R) / sem.length, bw = Math.min(54, paso - 10), y = v => H - B - (v / max) * (H - B - T);
+  let s = [0, Math.ceil(max / 2), max].map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('');
+  sem.forEach((w, i) => {
+    const x = L + paso * i + (paso - bw) / 2; let acc = 0;
+    APILADO.forEach(([k, t, c], j) => {
+      const v = w.por[k]; if (!v) return;
+      const y1 = y(acc + v), y0 = y(acc), arriba = APILADO.slice(j + 1).every(([k2]) => !w.por[k2]);
+      const h = Math.max(1, y0 - y1 - 2);
+      s += `<g class="hit" role="link" tabindex="0" data-enl="${w.enl[k]}" data-tip="${esc(`Semana del ${dmy(w.semana)}\n${t}: ${v} equipos`)}">${arriba
+        ? `<path class="mark" d="M${x},${y1 + h} V${y1 + 4} Q${x},${y1} ${x + 4},${y1} H${x + bw - 4} Q${x + bw},${y1} ${x + bw},${y1 + 4} V${y1 + h} Z" fill="${c}"/>`
+        : `<rect class="mark" x="${x}" y="${y1}" width="${bw}" height="${h}" fill="${c}"/>`}</g>`;
+      acc += v;
+    });
+    s += `<text class="val" x="${x + bw / 2}" y="${y(w.total) - 5}" text-anchor="middle">${w.total}</text><text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${dmy(w.semana).slice(0, 5)}</text>`;
+  });
+  return `<div class="leyenda">${APILADO.map(([, t, c]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Equipos por semana y estado">${s}</svg>`;
+}
+
+// Mapa de calor metrólogo x semana (% a tiempo, un solo tono)
+function mapaCalor(l) {
+  const sems = [...new Set(l.map(i => lunes(i.base_iso)))].sort().slice(-8);
+  const porM = {};
+  l.forEach(i => { if (i.metrologo) (porM[i.metrologo] = porM[i.metrologo] || []).push(i); });
+  const mets = Object.entries(porM).sort((a, b) => b[1].length - a[1].length).slice(0, 14).map(([m]) => m);
+  if (!mets.length || !sems.length) return { html: '<div class="vacio-txt">Sin datos.</div>', tabla: '' };
+  const tono = p => p === null ? null : p >= 90 ? ['var(--seq-6)', '#fff'] : p >= 75 ? ['var(--seq-5)', '#fff'] : p >= 60 ? ['var(--seq-4)', '#fff'] : p >= 40 ? ['var(--seq-3)', '#0b0b0b'] : ['var(--seq-2)', '#0b0b0b'];
+  const filasT = [];
+  const html = `<div style="overflow-x:auto"><table class="heat"><thead><tr><th></th>${sems.map(s => `<th>${dmy(s).slice(0, 5)}</th>`).join('')}</tr></thead><tbody>
+    ${mets.map(m => `<tr><th class="nom" title="${esc(m)}">${esc(m)}</th>${sems.map(s => {
+      const c = porM[m].filter(i => lunes(i.base_iso) === s), p = pctAT(c), rec = c.filter(i => REC(i.estado)).length;
+      filasT.push([esc(m), dmy(s), c.length, rec, p === null ? '—' : fmt(p) + ' %']);
+      if (!c.length) return '<td><div class="vacio" data-tip="Sin equipos">·</div></td>';
+      const t = tono(p), id = enlace(`${m} · semana del ${dmy(s)}`, 'Mapa de calor', () => c);
+      return `<td><div role="link" tabindex="0" data-enl="${id}" style="${t ? `background:${t[0]}; color:${t[1]}` : 'background:var(--surface-2); color:var(--ink-2)'}" data-tip="${esc(`${m} · semana del ${dmy(s)}\n${c.length} equipos · ${rec} recibidos${p === null ? '\nSin entregas registradas' : `\n${fmt(p)} % a tiempo`}`)}">${p === null ? c.length : fmt(p)}</div></td>`;
+    }).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="leyenda" style="margin-top:8px"><span>% a tiempo:</span>${[['var(--seq-2)', '< 40'], ['var(--seq-3)', '40–59'], ['var(--seq-4)', '60–74'], ['var(--seq-5)', '75–89'], ['var(--seq-6)', '≥ 90']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}<span><i style="background:var(--surface-2); border:1px solid var(--ring)"></i>sin entregas (muestra n.º de equipos)</span></div>`;
+  return { html, tabla: tablaSimple(['Metrólogo', 'Semana', 'Equipos', 'Recibidos', '% a tiempo'], filasT) };
+}
+
+// ---------- hallazgos automáticos ----------
+function hallazgos(act, ant, todo, abiertos) {
+  const H = [];
+  const add = (sev, txt, acc, lista, titulo) => H.push({ sev, txt, acc, enl: enlace(titulo, 'Hallazgo', () => lista) });
+  // 1. Concentración de pendientes
+  if (abiertos.length >= 5) {
+    const por = {}; abiertos.forEach(i => (por[i.metrologo || '(sin metrólogo)'] = por[i.metrologo || '(sin metrólogo)'] || []).push(i));
+    const [m, l] = Object.entries(por).sort((a, b) => b[1].length - a[1].length)[0];
+    const p = 100 * l.length / abiertos.length;
+    if (p >= 25) add(p >= 40 ? 3 : 2, `<b>${esc(m)}</b> concentra el <b>${fmt(p)} %</b> de los equipos pendientes u observados (${l.length} de ${abiertos.length}).`, 'Revisar con él la carga de registros por entregar y acordar una fecha de entrega.', l, `Pendientes de ${m}`);
+  }
+  // 2. Cambio del % a tiempo vs periodo anterior
+  const pA = pctAT(act), pB = pctAT(ant);
+  if (pA !== null && pB !== null && Math.abs(pA - pB) >= 5) {
+    const baja = pA < pB;
+    add(baja ? 3 : 1, `El % a tiempo <b>${baja ? 'bajó' : 'subió'} ${fmt(Math.abs(pA - pB))} puntos</b> respecto al periodo anterior (${fmt(pB)} % → ${fmt(pA)} %).`, baja ? 'Ver qué metrólogos y OT explican la caída en «Con demora».' : 'Mantener la práctica: reconocer a los metrólogos destacados.', act.filter(i => REC(i.estado)), 'Recibidos del periodo');
+  }
+  // 3. Laboratorio con más observaciones
+  const porLab = {}; todo.forEach(i => { if (i.laboratorio) (porLab[i.laboratorio] = porLab[i.laboratorio] || []).push(i); });
+  const labs = Object.entries(porLab).map(([k, l]) => [k, l, tasaObs(l), l.filter(i => i.obs_en).length]).filter(x => x[2] !== null && x[3] >= 2).sort((a, b) => b[2] - a[2]);
+  if (labs.length && labs[0][2] >= 5) add(2, `<b>${esc(labs[0][0])}</b> es el laboratorio con más registros observados: <b>${fmt(labs[0][2])} %</b> de los que llegaron (${labs[0][3]}).`, 'Revisar la plantilla o el formato de registro de ese laboratorio con los metrólogos.', labs[0][1].filter(i => i.obs_en), `Observados de ${labs[0][0]}`);
+  // 4. Día de la semana del servicio
+  const rec = todo.filter(i => REC(i.estado));
+  if (rec.length >= 10) {
+    const g = {}; rec.forEach(i => { const d = new Date(i.base_iso + 'T00:00:00').getDay(); (g[d] = g[d] || []).push(i); });
+    const media = prom(rec.map(i => i.dias));
+    const peor = Object.entries(g).filter(([, l]) => l.length >= 5).map(([d, l]) => [+d, l, prom(l.map(i => i.dias))]).sort((a, b) => b[2] - a[2])[0];
+    if (peor && peor[2] - media >= 1) add(2, `Los servicios de <b>${DIAS_SEM[peor[0]]}</b> se entregan en promedio <b>${fmt(peor[2] - media, 1)} días más tarde</b> que el resto (${fmt(peor[2], 1)} vs ${fmt(media, 1)} días).`, `Acordar la entrega de registros de los servicios de ${DIAS_SEM[peor[0]]} al día hábil siguiente.`, peor[1], `Servicios de ${DIAS_SEM[peor[0]]}`);
+  }
+  // 5. OT grandes
+  const porOT = {}; todo.forEach(i => (porOT[i.ot] = porOT[i.ot] || []).push(i));
+  const comp = Object.values(porOT).filter(l => l.every(i => i.entrega)).map(l => [l, Math.max(...l.map(i => i.dias))]);
+  const gr = comp.filter(([l]) => l[0].ot_total > 50), ch = comp.filter(([l]) => l[0].ot_total <= 50);
+  if (gr.length >= 2 && ch.length >= 2) { const a = prom(gr.map(x => x[1])), b = prom(ch.map(x => x[1])); if (b > 0 && a / b >= 1.5) add(2, `Las OT de <b>más de 50 equipos</b> tardan <b>${fmt(a / b, 1)} veces más</b> en completar la entrega (${fmt(a, 1)} vs ${fmt(b, 1)} días).`, 'En OT grandes, pedir entregas parciales por día de servicio en vez de esperar al final.', gr.flatMap(x => x[0]), 'OT de más de 50 equipos'); }
+  // 6. Antigüedad
+  const viejos = abiertos.filter(i => i.dias >= 8);
+  if (viejos.length) add(3, `<b>${viejos.length} equipo${viejos.length > 1 ? 's' : ''}</b> llevan <b>8 días hábiles o más</b> sin registro completo.`, 'Priorizar estos registros: son los que más frenan la certificación.', viejos, 'Pendientes de 8 días o más');
+  // 7. Cola larga de entrega
+  const p90 = cuantil(rec.map(i => i.dias), .9);
+  if (rec.length >= 10 && p90 > 3) add(2, `1 de cada 10 entregas tarda <b>más de ${fmt(p90)} días</b> (la mediana es ${fmt(cuantil(rec.map(i => i.dias), .5))}).`, 'Atacar la cola: revisar las entregas más lentas y su causa.', rec.filter(i => i.dias > p90), 'Entregas más lentas');
+  // 8. Observaciones que demoran en levantarse
+  const lev = todo.filter(i => i.obs_en && i.levantado_en && i.dias_obs !== null);
+  if (lev.length >= 3 && prom(lev.map(i => i.dias_obs)) > 2) add(2, `Levantar una observación toma en promedio <b>${fmt(prom(lev.map(i => i.dias_obs)), 1)} días</b>.`, 'Definir un responsable y un plazo para corregir los registros observados.', lev, 'Observaciones levantadas');
+  return H.sort((a, b) => b.sev - a.sev).slice(0, 6);
+}
+
+// ---------- pantalla ----------
+function opciones(vals, actual, todos) { return `<option value="">${todos}</option>` + [...new Set(vals.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')).map(v => `<option ${v === actual ? 'selected' : ''}>${esc(v)}</option>`).join(''); }
+
+function pintar() {
+  ENL.length = 0;
+  const b = base(), estOk = GRUPO_ESTADO[F.estado][1];
+  const act = b.filter(i => enPeriodo(i, D.desde, D.hasta)), ant = b.filter(i => enPeriodo(i, D._pdesde, D._phasta));
+  const abiertos = b.filter(i => ABIERTO(i.estado));
+  const todo = alcance(b), vista = todo.filter(i => estOk(i.estado));
+  const recA = act.filter(i => REC(i.estado)).map(i => i.dias), recB = ant.filter(i => REC(i.estado)).map(i => i.dias);
+  const hayAnt = ant.length > 0;
+
+  // KPI con comparación (mejor = arriba o abajo según el indicador)
+  const kpi = (v, t, dec, ant2, mejorSube, lista, titulo, unidad = '') => {
+    let d = '<div class="d igual" title="Aún no hay datos del periodo anterior del mismo largo">— sin periodo anterior</div>';
+    if (hayAnt && v !== null && ant2 !== null) {
+      const dif = v - ant2, bien = mejorSube ? dif > 0 : dif < 0;
+      d = Math.abs(dif) < 0.05 ? '<div class="d igual">= igual que el anterior</div>'
+        : `<div class="d ${bien ? 'bien' : 'mal'}" title="Comparado con el periodo anterior del mismo largo">${dif > 0 ? '▲' : '▼'} ${fmt(Math.abs(dif), dec)}${unidad} vs anterior</div>`;
+    }
+    const id = enlace(titulo, 'Indicador', () => lista);
+    return `<div class="kpi" role="link" tabindex="0" data-enl="${id}"><div class="v">${v === null ? '—' : fmt(v, dec) + unidad}</div><div class="t">${t}</div>${d}</div>`;
+  };
+  const viejos = abiertos.filter(i => i.dias >= 8);
+  const kpis = [
+    kpi(pctAT(act), '% a tiempo (recibidos del periodo)', 0, pctAT(ant), true, act.filter(i => REC(i.estado)), 'Recibidos del periodo', ' %'),
+    kpi(cuantil(recA, .5), 'Mediana de días de entrega', 1, cuantil(recB, .5), false, act.filter(i => REC(i.estado)), 'Recibidos del periodo', ' d'),
+    kpi(cuantil(recA, .9), 'El 90 % se entrega en … días o menos', 1, cuantil(recB, .9), false, act.filter(i => REC(i.estado)).sort((a2, b2) => b2.dias - a2.dias), 'Recibidos del periodo (más lentos primero)', ' d'),
+    kpi(tasaObs(act), 'Tasa de observación (llegados con errores)', 0, tasaObs(ant), false, act.filter(i => i.obs_en), 'Observados del periodo', ' %'),
+    kpi(viejos.length, 'Pendientes de 8 días o más (a la fecha)', 0, null, false, viejos, 'Pendientes de 8 días o más'),
+    kpi(abiertos.length, `Pendientes y observados · ${new Set(abiertos.map(i => i.ot)).size} OT`, 0, null, false, abiertos, 'Pendientes y observados'),
+  ].join('');
+
+  // Series semanales (todo el alcance)
+  const semMap = {};
+  todo.forEach(i => { const k = lunes(i.base_iso); (semMap[k] = semMap[k] || []).push(i); });
+  const sem = Object.keys(semMap).sort().slice(-12).map(k => {
+    const l = semMap[k], rec = l.filter(i => REC(i.estado));
+    const por = {}, enl = {};
+    APILADO.forEach(([key, t, , fn]) => { const ll = l.filter(fn); por[key] = ll.length; enl[key] = enlace(`${t} · semana del ${dmy(k)}`, 'Semana', () => ll); });
+    return { semana: k, total: l.length, por, enl, rec: rec.length, at: rec.filter(i => i.estado === 'a_tiempo').length, pct: pctAT(l),
+             enlRec: enlace(`Recibidos · semana del ${dmy(k)}`, 'Semana', () => rec) };
+  });
+  const semLinea = sem.map(s => ({ ...s, enl: s.enlRec }));
+
+  // Pareto de demoras
+  const tarde = todo.filter(TARDE);
+  const pareto = clave => { const g = {}; tarde.forEach(i => { const k = i[clave] || '(sin dato)'; (g[k] = g[k] || []).push(i); });
+    return Object.entries(g).sort((a, b) => b[1].length - a[1].length).slice(0, 12).map(([k, l]) => ({ n: k, v: l.length, x: `${l.length} · ${fmt(100 * l.length / tarde.length)} %`, enl: enlace(`Con demora · ${k}`, 'Pareto de demoras', () => l), tip: `${k}: ${l.length} equipos con demora (${fmt(100 * l.length / tarde.length)} % del total)` })); };
+
+  // Antigüedad de pendientes
+  const BUCKETS = [['0–1', 0, 1, 'var(--ord-1)'], ['2–3', 2, 3, 'var(--ord-2)'], ['4–7', 4, 7, 'var(--ord-3)'], ['8–14', 8, 14, 'var(--ord-4)'], ['15+', 15, 9999, 'var(--ord-5)']];
+  const aging = BUCKETS.map(([n, a, z, c]) => { const l = abiertos.filter(i => i.dias >= a && i.dias <= z); return { n: n + ' d', v: l.length, c, enl: enlace(`Pendientes de ${n} días`, 'Antigüedad', () => l), tip: `${n} días hábiles: ${l.length} equipos pendientes u observados` }; });
+
+  // Distribución de días de entrega
+  const recT = todo.filter(i => REC(i.estado));
+  const hist = [0, 1, 2, 3, 4, 5, 6, 7].map(d => { const l = recT.filter(i => d === 7 ? i.dias >= 7 : i.dias === d); return { n: d === 7 ? '7+' : String(d), v: l.length, c: d <= 1 ? 'var(--good)' : 'var(--s1)', enl: enlace(`Entregados en ${d === 7 ? '7 o más' : d} día${d === 1 ? '' : 's'}`, 'Distribución', () => l), tip: `${d === 7 ? '7 o más' : d} día(s): ${l.length} equipos` }; });
+  const med = cuantil(recT.map(i => i.dias), .5), p90 = cuantil(recT.map(i => i.dias), .9);
+
+  // Motivos y tasa de observación por metrólogo
+  const obsT = todo.filter(i => i.obs_en);
+  const gm = {}; obsT.forEach(i => (gm[i.obs_motivo] = gm[i.obs_motivo] || []).push(i));
+  const motivos = Object.entries(gm).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => ({ n: k, v: l.length, x: `${l.length} · ${fmt(100 * l.length / obsT.length)} %`, enl: enlace(`Observados · ${k}`, 'Motivos', () => l), tip: `${k}: ${l.length} observaciones` }));
+  const gt = {}; llegados(todo).forEach(i => { if (i.metrologo) (gt[i.metrologo] = gt[i.metrologo] || []).push(i); });
+  const tasaMet = Object.entries(gt).map(([k, l]) => [k, l, tasaObs(l), l.filter(i => i.obs_en)]).filter(x => x[3].length).sort((a, b) => b[2] - a[2]).slice(0, 10)
+    .map(([k, l, t, o]) => ({ n: k, v: t, x: `${fmt(t)} % (${o.length}/${l.length})`, enl: enlace(`Observados de ${k}`, 'Tasa de observación', () => o), tip: `${k}: ${o.length} de ${l.length} registros llegaron observados` }));
+  const lev = todo.filter(i => i.obs_en && i.levantado_en && i.dias_obs !== null);
+  const gl = {}; lev.forEach(i => (gl[i.obs_motivo] = gl[i.obs_motivo] || []).push(i));
+  const levantar = Object.entries(gl).map(([k, l]) => ({ n: k, v: prom(l.map(i => i.dias_obs)), x: `${fmt(prom(l.map(i => i.dias_obs)), 1)} d (${l.length})`, enl: enlace(`Levantadas · ${k}`, 'Tiempo para levantar', () => l), tip: `${k}: ${fmt(prom(l.map(i => i.dias_obs)), 1)} días promedio en ${l.length} observaciones` })).sort((a, b) => b.v - a.v);
+
+  const calor = mapaCalor(todo);
+  const H = hallazgos(act, ant, todo, abiertos);
+  const SEV = { 3: ['var(--critical)', '!'], 2: ['var(--serious)', 'i'], 1: ['var(--good)', '✓'] };
+  const mets = EQ.map(i => i.metrologo), labs = EQ.map(i => i.laboratorio), emps = EQ.map(i => i.empresa);
+  const chips = [['metrologo', F.metrologo], ['laboratorio', F.laboratorio], ['empresa', F.empresa], ['q', F.q && `“${F.q}”`], ['estado', F.estado !== 'todos' && GRUPO_ESTADO[F.estado][0]]].filter(c => c[1]);
+
+  document.getElementById('app').innerHTML = `
+  <header class="top"><div><h1>Registros de Campo · Reporte de entrega</h1>
+    <div class="sub">Periodo ${dmy(D.desde)} al ${dmy(D.hasta)} (servicios por fecha de calibración) · comparado con ${dmy(D._pdesde)}–${dmy(D._phasta)} · generado el ${dmyHm(D.generado)}</div></div>
+    <div class="acciones"><button class="btn" id="b-tema" title="Cambiar entre tema claro y oscuro">Tema</button><button class="btn" onclick="print()">Imprimir</button>
+      <button class="btn prim" id="b-xls">Exportar a Excel</button></div></header>
+  <div class="filtros" role="search">
+    <select id="f-metrologo" aria-label="Metrólogo">${opciones(mets, F.metrologo, 'Todos los metrólogos')}</select>
+    <select id="f-laboratorio" aria-label="Laboratorio">${opciones(labs, F.laboratorio, 'Todos los laboratorios')}</select>
+    <select id="f-empresa" aria-label="Empresa">${opciones(emps, F.empresa, 'Todas las empresas')}</select>
+    <select id="f-estado" aria-label="Estado">${Object.entries(GRUPO_ESTADO).map(([k, v]) => `<option value="${k}" ${F.estado === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+    <select id="f-ambito" aria-label="Alcance" title="Qué equipos entran en gráficos y detalle"><option value="periodo" ${F.ambito === 'periodo' ? 'selected' : ''}>Periodo + pendientes anteriores</option><option value="todo" ${F.ambito === 'todo' ? 'selected' : ''}>Todo lo disponible</option></select>
+    <input id="f-q" type="search" placeholder="Buscar OT, empresa, instrumento, serie…" value="${esc(F.q)}">
+    ${chips.length ? `<button class="btn" id="f-limpiar">Limpiar filtros</button>` : ''}
+  </div>
+  ${chips.length ? `<div class="chips">${chips.map(([k, v]) => `<span class="chip">${esc(v)}<button data-quitar="${k}" aria-label="Quitar filtro">×</button></span>`).join('')}</div>` : ''}
+
+  <div class="grid kpis">${kpis}</div>
+
+  <section class="card hallazgos"><h2>Hallazgos y acciones sugeridas</h2><div class="cap">Calculados con los datos y filtros actuales. Clic en cada uno para ver los equipos.</div>
+    ${H.length ? `<ol>${H.map(h => `<li><span class="ic" style="background:${SEV[h.sev][0]}" aria-hidden="true">${SEV[h.sev][1]}</span>
+      <div><div>${h.txt}</div><div class="acc">Acción sugerida: ${h.acc}</div></div>${lnk(h.enl, 'Ver equipos →')}</li>`).join('')}</ol>`
+      : '<div class="vacio-txt">Sin hallazgos relevantes con estos filtros. Aparecen a medida que se registran entregas y observaciones.</div>'}</section>
+
+  <div class="grid dos">
+    ${tarjeta('c-tend', '% a tiempo por semana', `Recibidos a tiempo sobre recibidos · meta ${META_PCT} % · clic en un punto para ver la semana`, lineaSemanal(semLinea),
+      tablaSimple(['Semana', 'Recibidos', 'A tiempo', '% a tiempo'], sem.map(s => [dmy(s.semana), s.rec, s.at, s.pct === null ? '—' : fmt(s.pct) + ' %'])))}
+    ${tarjeta('c-comp', 'Equipos por semana y estado', 'Semana del servicio (lunes) · clic en un tramo para ver esos equipos', apiladoSemanal(sem),
+      tablaSimple(['Semana', 'A tiempo', 'Con demora', 'Pendiente', 'Observado', 'Total'], sem.map(s => [dmy(s.semana), s.por.a_tiempo, s.por.con_demora, s.por.pendiente, s.por.observado, s.total])))}
+    ${tarjeta('c-par-m', 'Pareto de demoras por metrólogo', `${tarde.length} equipos con demora (recibidos tarde, pendientes fuera de plazo u observados vencidos) · la línea marca el 80 %`, barrasH(pareto('metrologo'), { pareto: true, vacio: 'Sin demoras.' }))}
+    ${tarjeta('c-par-l', 'Pareto de demoras por laboratorio', 'Dónde se concentra el problema · la línea marca el 80 %', barrasH(pareto('laboratorio'), { pareto: true, vacio: 'Sin demoras.' }))}
+    ${tarjeta('c-age', 'Antigüedad de pendientes y observados', `${abiertos.length} equipos a la fecha · días hábiles desde el servicio`, columnas(aging, { aria: 'Antigüedad de pendientes', vacio: 'Sin pendientes.' }),
+      tablaSimple(['Días', 'Equipos'], aging.map(a => [a.n, a.v])))}
+    ${tarjeta('c-hist', 'Distribución de días de entrega', `${recT.length} equipos recibidos · mediana ${fmt(med, 1)} d · 90 % en ${fmt(p90, 1)} d o menos · verde = a tiempo`,
+      columnas(hist, { aria: 'Distribución de días de entrega', vacio: 'Todavía no hay entregas registradas.', marcas: [{ pos: 2, t: 'Plazo: hasta 1 día' }] }),
+      tablaSimple(['Días', 'Equipos'], hist.map(h => [h.n, h.v])))}
+  </div>
+  <div class="grid">
+    ${tarjeta('c-calor', 'Mapa de calor: % a tiempo por metrólogo y semana', 'Quién falla siempre y quién tuvo una mala semana · número = % a tiempo (o n.º de equipos si aún no hay entregas) · clic en una celda', calor.html, calor.tabla)}
+  </div>
+  <div class="grid dos" style="margin-top:14px">
+    ${tarjeta('c-mot', 'Motivos de observación', `${obsT.length} observaciones (incluye levantadas)`, barrasH(motivos, { pareto: true, vacio: 'Sin observaciones registradas.' }))}
+    ${tarjeta('c-tasa', 'Tasa de observación por metrólogo', 'Registros que llegaron con errores o incompletos sobre los que llegaron', barrasH(tasaMet, { vacio: 'Sin observaciones registradas.' }))}
+    ${tarjeta('c-lev', 'Tiempo para levantar observaciones', 'Días hábiles promedio desde la observación hasta la corrección, por motivo', barrasH(levantar, { vacio: 'Aún no hay observaciones levantadas.' }))}
+    ${tarjeta('c-res', 'Avance de OT', 'Completas, parciales y sin entregas en el alcance actual', (() => {
+      const g = {}; todo.forEach(i => (g[i.ot] = g[i.ot] || []).push(i));
+      const av = { Completas: [], Parciales: [], 'Sin entregas': [] };
+      Object.values(g).forEach(l => { const e = l.filter(i => i.entrega).length; av[e === l.length ? 'Completas' : e ? 'Parciales' : 'Sin entregas'].push(...l); });
+      const c = { Completas: 'var(--good)', Parciales: 'var(--warning)', 'Sin entregas': 'var(--critical)' };
+      return barrasH(Object.entries(av).map(([k, l]) => ({ n: k, v: new Set(l.map(i => i.ot)).size, c: c[k], x: `${new Set(l.map(i => i.ot)).size} OT`, enl: enlace(`OT ${k.toLowerCase()}`, 'Avance', () => l), tip: `${k}: ${new Set(l.map(i => i.ot)).size} OT · ${l.length} equipos` })));
+    })())}
+  </div>
+
+  <section class="card" style="margin-top:14px"><div class="card-h"><div><h2>Detalle agrupado</h2><div class="cap">${vista.length} equipos · ordenado por lo más urgente (con demora + observados) · clic en un grupo para desplegarlo y en un título de columna para ordenar</div></div>
+    <select id="f-agr" class="btn" aria-label="Agrupar por">${Object.entries(AGRUPAR).map(([k, v]) => `<option value="${k}" ${AGR === k ? 'selected' : ''}>Agrupar por ${k === 'ot' ? 'OT' : v.toLowerCase()}</option>`).join('')}</select></div>
+    ${htmlGrupos(vista, AGR)}</section>
+  <div class="nota">A tiempo = registro recibido hasta el final del día hábil siguiente a la calibración (lunes a sábado). Un registro observado cuenta como entregado cuando se levanta la observación.
+    Fuentes: App de Campo (servicios), Access (equipos) y la recepción registrada en el dashboard.</div>`;
+
+  // eventos
+  const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+  ['metrologo', 'laboratorio', 'empresa', 'estado', 'ambito'].forEach(k => on('f-' + k, 'change', e => { F[k] = e.target.value; pintar(); }));
+  let t = null; on('f-q', 'input', e => { clearTimeout(t); t = setTimeout(() => { F.q = e.target.value; pintar(); const q = document.getElementById('f-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); });
+  on('f-limpiar', 'click', () => { Object.assign(F, { metrologo: '', laboratorio: '', empresa: '', estado: 'todos', q: '' }); pintar(); });
+  document.querySelectorAll('[data-quitar]').forEach(b2 => b2.onclick = () => { F[b2.dataset.quitar] = b2.dataset.quitar === 'estado' ? 'todos' : ''; pintar(); });
+  on('f-agr', 'change', e => { AGR = e.target.value; pintar(); });
+  on('b-xls', 'click', () => exportar(vista, 'reporte'));
+  on('b-tema', 'click', () => { const r = document.documentElement, oscuro = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = oscuro ? 'light' : 'dark'; });
+  document.querySelectorAll('[data-tabla]').forEach(b2 => b2.onclick = () => { const c = document.getElementById(b2.dataset.tabla), tb = c.querySelector('.tabla'), cu = c.querySelector('.cuerpo'), ver = tb.hidden;
+    tb.hidden = !ver; cu.hidden = ver; b2.textContent = ver ? 'Ver gráfico' : 'Ver tabla'; b2.setAttribute('aria-expanded', String(ver)); });
+  activarOrden(document.getElementById('app'));
+}
+
+cargar();
+</script>
+</body>
+</html>
