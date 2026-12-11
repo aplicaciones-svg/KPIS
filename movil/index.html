@@ -51,6 +51,9 @@ button,input,select{font:inherit;color:inherit}
 main{padding:14px 14px calc(28px + var(--safe-bot));max-width:720px;margin:0 auto}
 .aviso{padding:10px 12px;border-radius:10px;font-size:13px;margin-bottom:12px;border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);
   background:color-mix(in srgb,var(--warn) 10%,var(--sup));color:var(--tinta)}
+.aviso.info{display:flex;align-items:center;gap:8px;border-color:color-mix(in srgb,var(--accion) 40%,transparent);background:color-mix(in srgb,var(--accion) 10%,var(--sup))}
+.aviso.info svg{width:16px;height:16px;flex:none;animation:girar 1s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
 
 /* Selector de lugar */
 .seg{display:flex;background:var(--sup);border:1px solid var(--linea);border-radius:10px;padding:3px;gap:3px}
