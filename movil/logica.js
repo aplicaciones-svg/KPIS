@@ -474,3 +474,15 @@ export function eventosDia(filas, hoy = new Date()) {
       .map(f => ({ tipo, ot: f.datos.ot, item: f.datos.item, titulo: f.datos.instrumento, cliente: f.datos.empresa, clave: f.clave }))),
   })).filter(g => g.eventos.length);
 }
+
+// Pedido "actualizar ahora" (2026-12-11): respuesta de movil_pedir_actualizacion / movil_estado_pedido.
+// La PC exportadora deja un latido cada minuto; si pasan más de 3 min sin él, se da por apagada.
+export const LATIDO_MAX_MS = 3 * 60000;
+export function estadoPedido(r) {
+  if (!r) return { fase: 'apagada' };
+  const t = x => (x ? new Date(x).getTime() : NaN);
+  if (r.atendido && !(t(r.pedido) > t(r.atendido))) return { fase: 'listo' };
+  const ahora = Number.isFinite(t(r.ahora)) ? t(r.ahora) : Date.now();
+  if (!r.latido || ahora - t(r.latido) > LATIDO_MAX_MS) return { fase: 'apagada' };
+  return { fase: 'esperando' };
+}
