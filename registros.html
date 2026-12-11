@@ -56,6 +56,9 @@ header.top .sub { color: var(--ink-2); font-size: .86rem; margin-top: 2px; }
 .filtros { position: sticky; top: 0; z-index: 20; background: var(--page); padding: 8px 0 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--grid); }
 .filtros select, .filtros input { height: 34px; border-radius: 9px; border: 1px solid var(--ring); background: var(--surface); color: var(--ink); padding: 0 10px; font-size: .84rem; }
 .filtros input { flex: 1; min-width: 200px; }
+.filtros select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+#f-empresa { max-width: 260px; }
+@media (max-width: 600px) { .filtros select, .filtros input, #f-empresa { flex: 1 1 100%; max-width: 100%; min-width: 0; } }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 0; }
 .chip { display: inline-flex; align-items: center; gap: 4px; font-size: .76rem; padding: 3px 4px 3px 10px; border-radius: 99px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--ring); }
 .chip button { border: 0; background: none; color: var(--ink-2); cursor: pointer; font-size: .95rem; padding: 0 5px; }
@@ -68,6 +71,10 @@ header.top .sub { color: var(--ink-2); font-size: .86rem; margin-top: 2px; }
 .kpi .d { font-size: .74rem; margin-top: 4px; font-weight: 600; }
 .d.bien { color: var(--up-good); } .d.mal { color: var(--down-bad); } .d.igual { color: var(--ink-2); }
 .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+.card .cuerpo, .card .tabla { overflow-x: auto; max-width: 100%; }
+.grupos, .grupos details { min-width: 0; max-width: 100%; }
+header.top > div:first-child { min-width: 0; flex: 1 1 260px; }
+header.top h1 { overflow-wrap: anywhere; }
 .card h2 { font-size: .98rem; margin: 0; }
 .card .cap { color: var(--ink-2); font-size: .76rem; margin: 2px 0 10px; }
 .card-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -105,9 +112,9 @@ table.t tr:hover td { background: var(--surface-2); }
 .heat td div { width: 54px; height: 26px; border-radius: 4px; display: grid; place-items: center; cursor: pointer; font-variant-numeric: tabular-nums; }
 .heat td div.vacio { background: var(--surface-2); color: var(--ink-2); cursor: default; }
 .grupos details { border: 1px solid var(--ring); border-radius: 10px; margin-bottom: 8px; background: var(--surface); }
-.grupos summary { list-style: none; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 1fr repeat(6, minmax(60px, auto)); gap: 10px; align-items: center; }
+.grupos summary { list-style: none; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr) repeat(6, minmax(60px, auto)); gap: 10px; align-items: center; }
 .grupos summary::-webkit-details-marker { display: none; }
-.grupos summary .nom { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grupos summary .nom { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grupos summary .m { font-size: .76rem; color: var(--ink-2); text-align: right; white-space: nowrap; }
 .grupos summary .m b { color: var(--ink); font-size: .86rem; }
 .grupos .in { padding: 0 12px 12px; overflow-x: auto; }
@@ -125,7 +132,7 @@ table.t tr:hover td { background: var(--surface-2); }
 .vacio-txt { color: var(--ink-2); font-size: .82rem; padding: 14px 4px; }
 .nota { color: var(--ink-2); font-size: .74rem; margin-top: 18px; }
 @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 800px) { .dos { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grupos summary { grid-template-columns: 1fr repeat(3, auto); } .grupos summary .m.ext { display: none; } }
+@media (max-width: 800px) { .dos { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grupos summary { grid-template-columns: minmax(0, 1fr) repeat(3, auto); } .grupos summary .m.ext { display: none; } }
 @media print {
   .filtros, .acciones, .tbtn, #cajon { display: none !important; }
   .card, .kpi { break-inside: avoid; }
