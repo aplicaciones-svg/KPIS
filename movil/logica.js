@@ -319,7 +319,7 @@ export const FILTROS = {
       { id: 'Completado', t: 'Completadas', p: 'datos->>Estado', v: 'eq.Completado' },
     ],
   },
-  mantenimientos: { lugar: null, estados: [] },
+  mantenimientos: { lugar: 'datos->>Lugar', estados: [] },
   programaciones: {
     lugar: null,
     estados: [
@@ -373,9 +373,23 @@ const CAMPO_URGENTE = { equipos: 'is_urgente' };
 const ORDEN_ES_DIAS = new Set(['equipos', 'seguimiento', 'envio', 'prioridades', 'mantenimientos', 'programaciones', 'salidas', 'facturacion']);
 export const TIENE_FILTRO = {
   metrologo: (s) => s in CAMPO_METROLOGO, urgente: (s) => s in CAMPO_URGENTE, atraso: (s) => ORDEN_ES_DIAS.has(s),
+  periodo: (s) => AGRUPADAS.has(s),
 };
 
-export function filtrosConsulta(seccion, { lugar = '', estado = '', ejecutiva = '', metrologo = '', urgente = false, atrasoMin = 0 } = {}) {
+// Período por fecha de ingreso (datos.ingreso = 'AAAA-MM-DD', solo en las secciones agrupadas por OT).
+export const PERIODOS = [['', 'Todos los años'], ['anio', 'Este año'], ['12m', 'Últimos 12 meses'], ['previos', 'Años anteriores']];
+export function filtrosPeriodo(periodo, hoy = new Date()) {
+  const a = hoy.getFullYear();
+  if (periodo === 'anio') return [['datos->>ingreso', `gte.${a}-01-01`]];
+  if (periodo === 'previos') return [['datos->>ingreso', `lt.${a}-01-01`]];
+  if (periodo === '12m') {
+    const d = new Date(hoy.getFullYear() - 1, hoy.getMonth(), hoy.getDate());
+    return [['datos->>ingreso', `gte.${isoLocal(d).slice(0, 10)}`]];
+  }
+  return [];
+}
+
+export function filtrosConsulta(seccion, { lugar = '', estado = '', ejecutiva = '', metrologo = '', urgente = false, atrasoMin = 0, periodo = '' } = {}) {
   const f = FILTROS[seccion];
   if (!f) return [];
   const out = [];
@@ -389,6 +403,7 @@ export function filtrosConsulta(seccion, { lugar = '', estado = '', ejecutiva = 
     : [`datos->>${CAMPO_METROLOGO[seccion]}`, `eq.${metrologo}`]);
   if (urgente && CAMPO_URGENTE[seccion]) out.push([`datos->>${CAMPO_URGENTE[seccion]}`, 'eq.true']);
   if (atrasoMin > 0 && ORDEN_ES_DIAS.has(seccion)) out.push(['orden', `gte.${Number(atrasoMin)}`]);
+  if (periodo && AGRUPADAS.has(seccion)) out.push(...filtrosPeriodo(periodo));
   return out;
 }
 
