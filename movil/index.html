@@ -334,6 +334,17 @@ main{padding:14px 14px calc(28px + var(--safe-bot));max-width:720px;margin:0 aut
 .item:last-child{border-bottom:0}
 .item .fila-1{font-size:13px}
 .item .fila-meta{margin-top:4px}
+details.item{padding:0}
+details.item>summary{list-style:none;cursor:pointer;padding:11px 14px;-webkit-tap-highlight-color:transparent}
+details.item>summary::-webkit-details-marker{display:none}
+details.item>summary:active{background:var(--linea-2)}
+.it-ver{margin-left:auto;width:9px;height:9px;border-right:2px solid var(--tenue);border-bottom:2px solid var(--tenue);transform:rotate(45deg);transition:transform .15s;flex:none}
+details.item[open] .it-ver{transform:rotate(-135deg)}
+details.item[open]>summary{background:var(--linea-2)}
+.it-dl{margin:0 14px 12px;display:grid;grid-template-columns:minmax(104px,38%) 1fr;border:1px solid var(--linea-2);border-radius:10px;overflow:hidden}
+.it-dl dt,.it-dl dd{margin:0;padding:7px 10px;font-size:13px;border-bottom:1px solid var(--linea-2)}
+.it-dl dt{color:var(--tenue)} .it-dl dd{word-break:break-word;white-space:pre-line}
+.it-dl > :nth-last-child(-n+2){border-bottom:0}
 
 /* Ingreso */
 .ing{min-height:100vh;display:flex;flex-direction:column}
