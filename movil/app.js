@@ -2,7 +2,7 @@
 // Inicio de sesión con Supabase Auth; los datos se leen con la sesión del usuario y Supabase (RLS) decide qué ve.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';   // versión fija
 import { TITULOS, antiguedad, usuarioACorreo, consultaFilas, resumen, normalizar, LIMITE_AMBAR, FILTROS, LUGARES, filtrosConsulta, etiquetaLabs, tonoEstado, DESGLOSE, lineaTiempo, gruposDetalle,
-  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia, esPanel, enlace, filtrarTabla, formatoValor, estadoPedido, AGRUPADAS, RAPIDOS, RAPIDO_TXT, filtrosRapido, etiquetaVence, itemVista } from './logica.js';
+  consultaGlobal, consultaOT, consultaHoy, textoCompartir, atraso, TIENE_FILTRO, limpiarOT, migas, AREAS, CORTO, recordarBusqueda, consultaMovimientos, eventosDia, esPanel, enlace, filtrarTabla, formatoValor, estadoPedido, AGRUPADAS, RAPIDOS, RAPIDO_TXT, filtrosRapido, etiquetaVence, itemVista, PERIODOS } from './logica.js';
 
 const C = window.TC_CONFIG || {};
 const sb = C.anonKey ? createClient(C.url, C.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tc-consulta' } }) : null;
@@ -581,7 +581,7 @@ async function cargarOpciones() {
   }
 }
 
-const cuantosExtra = () => { const e = lista?.extra || {}; return [e.ejecutiva, e.metrologo, e.urgente, e.atrasoMin > 0, e.orden !== (ORDEN_DEFECTO[lista?.seccion] || 'antiguos')].filter(Boolean).length; };
+const cuantosExtra = () => { const e = lista?.extra || {}; return [e.ejecutiva, e.metrologo, e.urgente, e.atrasoMin > 0, e.periodo, e.orden !== (ORDEN_DEFECTO[lista?.seccion] || 'antiguos')].filter(Boolean).length; };
 const etiquetaExtra = () => cuantosExtra() ? `Filtros (${cuantosExtra()})` : 'Más filtros';
 
 function masFiltros(alAplicar) {
@@ -595,6 +595,7 @@ function masFiltros(alAplicar) {
     <div class="mf">
       ${verEjec ? `<label>Ejecutiva<select id="mf-e"><option value="">Todas</option>${OPC.ejecutivas.map(n => `<option ${n === e.ejecutiva ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       ${verMet ? `<label>Metrólogo<select id="mf-m"><option value="">Todos</option>${OPC.metrologos.map(n => `<option ${n === e.metrologo ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
+      ${TIENE_FILTRO.periodo(s) ? `<label>Ingresó<select id="mf-p">${PERIODOS.map(([v, t]) => `<option value="${v}" ${(e.periodo || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       ${TIENE_FILTRO.atraso(s) ? `<label>Antigüedad<select id="mf-a">${[[0, 'Cualquiera'], [7, 'Más de 7 días'], [15, 'Más de 15 días'], [30, 'Más de 30 días'], [60, 'Más de 60 días']]
         .map(([v, t]) => `<option value="${v}" ${Number(e.atrasoMin) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       ${TIENE_FILTRO.atraso(s) ? `<label>Orden<select id="mf-o"><option value="antiguos">Más antiguos primero</option><option value="recientes" ${e.orden === 'recientes' ? 'selected' : ''}>Más recientes primero</option></select></label>` : ''}
@@ -608,9 +609,9 @@ function masFiltros(alAplicar) {
     if (a === 'ok') {
       const v = (id) => h.querySelector(id);
       lista.extra = { ejecutiva: v('#mf-e')?.value || '', metrologo: v('#mf-m')?.value || '', urgente: !!v('#mf-u')?.checked,
-        atrasoMin: Number(v('#mf-a')?.value || 0), orden: v('#mf-o')?.value || 'antiguos' };
+        atrasoMin: Number(v('#mf-a')?.value || 0), periodo: v('#mf-p')?.value || '', orden: v('#mf-o')?.value || 'antiguos' };
     }
-    if (a === 'limpiar') lista.extra = { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: ORDEN_DEFECTO[lista.seccion] || 'antiguos' };
+    if (a === 'limpiar') lista.extra = { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, periodo: '', orden: ORDEN_DEFECTO[lista.seccion] || 'antiguos' };
     h.remove();
     if (a) alAplicar();
   };
@@ -646,7 +647,7 @@ async function pantallaLista(seccion) {
   sessionStorage.removeItem('tc_texto_ini');
   const previa = restaurar ? lista : null;
   lista = { seccion, texto: textoIni ?? (mismo ? lista.texto : ''), estado: desdeInicio ?? (mismo ? lista.estado : (ESTADO_INICIO[seccion] || '')),
-    extra: mismo ? lista.extra : { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, orden: ORDEN_DEFECTO[seccion] || 'antiguos' },
+    extra: mismo ? lista.extra : { ejecutiva: '', metrologo: '', urgente: false, atrasoMin: 0, periodo: '', orden: ORDEN_DEFECTO[seccion] || 'antiguos' },
     rapido: mismo ? lista.rapido : '', filas: [], total: 0 };
   if (!OPC.cargadas) await cargarOpciones();
   if (conLab && !LABS.length) { try { await cargarLabs(); } catch { return salir('Tu sesión venció. Vuelve a entrar.'); } }
@@ -826,6 +827,15 @@ function valor(v) {
 }
 const dinero = (v) => typeof v === 'number' ? `S/ ${v.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : valor(v);   // sí/no y fechas tal cual
 
+// Desglose completo de un ítem de una OT agrupada (pedido 2026-12-11): todos sus datos, con etiqueta legible.
+const _NO_DESGLOSE = new Set(['ItemEtiqueta', 'Item', 'Equipo', 'Instrumento', 'Estado']);   // ya van en la tarjeta
+const _fechaHora = (iso) => { const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : String(iso); };
+function desgloseItem(it, mi = {}) {
+  const out = Object.entries(it).filter(([k, v]) => !_NO_DESGLOSE.has(k) && v !== '' && v != null && v !== 'N/A')
+    .map(([k, v]) => k === 'vence' ? ['Plazo de entrega', _fechaHora(v)] : [etiqueta(k), valor(v)]);
+  return out.concat(Object.entries(mi).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [etiqueta(k), dinero(v)]));
+}
+
 async function pantallaDetalle(seccion, clave) {
   if (!(perfil.secciones || []).includes(seccion)) { location.hash = ''; return; }
   let fila = null;
@@ -854,10 +864,12 @@ async function pantallaDetalle(seccion, clave) {
   const mon = montos ? Object.entries(montos).filter(([k]) => k !== 'items') : [];
   const agrupada = AGRUPADAS.has(seccion) && Array.isArray(d.items);
   const items = agrupada ? d.items.map((it, i) => {
-    const v = itemVista(seccion, it), p = montos?.items?.[i]?.PrecioFinal ?? montos?.items?.[i]?.precio;
-    return `<div class="item"><div class="fila-1"><span class="ot">${esc(v.etq)}</span>${v.estado ? `<span class="estado t-${tonoEstado(v.estado)}">${esc(v.estado)}</span>` : ''}</div>
+    const v = itemVista(seccion, it), mi = montos?.items?.[i] || {}, p = mi.PrecioFinal ?? mi.precio;
+    const desglose = desgloseItem(it, mi);
+    return `<details class="item"><summary><div class="fila-1"><span class="ot">${esc(v.etq)}</span>${v.estado ? `<span class="estado t-${tonoEstado(v.estado)}">${esc(v.estado)}</span>` : ''}<span class="it-ver" aria-hidden="true"></span></div>
       <div class="fila-tit">${esc(v.titulo)}</div>
-      ${v.chips.length || it.vence || p != null ? `<div class="fila-meta">${v.chips.map(c => `<span>${esc(c)}</span>`).join('')}${it.vence && it.vence !== d.vence ? pillVence(it.vence) : ''}${p != null ? `<span>${esc(dinero(p))}</span>` : ''}</div>` : ''}</div>`;
+      ${v.chips.length || it.vence || p != null ? `<div class="fila-meta">${v.chips.map(c => `<span>${esc(c)}</span>`).join('')}${it.vence && it.vence !== d.vence ? pillVence(it.vence) : ''}${p != null ? `<span>${esc(dinero(p))}</span>` : ''}</div>` : ''}</summary>
+      ${desglose.length ? `<dl class="it-dl">${desglose.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl>` : ''}</details>`;
   }).join('') : Array.isArray(d.items) ? d.items.map((it, i) => {
     const p = montos?.items?.[i]?.precio;
     const tono = tonoEstado(it.estado);
