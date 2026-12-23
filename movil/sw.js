@@ -1,5 +1,5 @@
 // TC Consulta: guarda SOLO los archivos de la app (abre rápido y sin red). Nunca guarda respuestas de Supabase.
-const VERSION = 'tc-consulta-v13';
+const VERSION = 'tc-consulta-v14';
 const ARCHIVOS = ['./', './index.html', './app.js', './logica.js', './config.js', './manifest.json', './icono-192.png'];
 
 self.addEventListener('install', (e) => {
