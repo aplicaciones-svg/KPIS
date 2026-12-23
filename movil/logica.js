@@ -29,9 +29,9 @@ export function usuarioACorreo(usuario) {
   return `${String(usuario ?? '').trim().toLowerCase()}@movil.tc`;
 }
 
-// Minutos sin actualizar para marcar ámbar: 2 x frecuencia de subida + 10 (equipos/envío/recal 15 min, seguimiento 60).
-export const LIMITE_AMBAR = { equipos: 40, seguimiento: 130, envio: 40, recalibraciones: 40, prioridades: 40, mantenimientos: 70,
-  programaciones: 70, tareas: 40, salidas: 70, facturacion: 70, solicitudes: 40, limitaciones: 130,
+// Minutos sin actualizar para marcar ámbar: 2 x frecuencia de subida + 10 (todas las listas: 60 min desde el 23/12/2026).
+export const LIMITE_AMBAR = { equipos: 130, seguimiento: 130, envio: 130, recalibraciones: 130, prioridades: 130, mantenimientos: 130,
+  programaciones: 130, tareas: 130, salidas: 130, facturacion: 130, solicitudes: 130, limitaciones: 130,
   // Paneles: el doble de su frecuencia de subida (movil_paneles.PANELES) más 10 min.
   p_kpis: 40, p_produccion: 40, p_ranking: 40, p_insights: 250, p_indicadores: 250, p_eficacia: 130, p_pendientes_anio: 130,
   p_crm: 130, p_proformas: 130, p_eficiencia: 130, p_objetivos: 490, p_estrategia: 490, p_perdidas: 490, p_crecimiento: 490,
