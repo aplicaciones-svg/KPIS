@@ -4,6 +4,8 @@
   Datos: server.py (_enviar_reporte_prioridades_grupo -> prioridades_web.py) sube <token>.json al bucket de Supabase;
   esta pagina lo lee con ?token=. Publicar en el repo de GitHub Pages junto a index.html. La marca PRIORIDADES_V1
   es la que busca el dashboard para saber que la pagina ya esta en linea (si no, sigue mandando el PDF).
+  2026-12-23: orden por urgencia, barra de pestañas/filtros fija al hacer scroll, indicadores en una tira en el celular
+  y vista de tabla desde 1100 px (boton Tarjetas/Tabla; la eleccion se recuerda en cada equipo).
 -->
 <html lang="es">
 <head>
@@ -32,7 +34,15 @@
     .tarjeta .valor { font-size: 1.5rem; font-weight: 800; color: var(--p); line-height: 1.1; }
     .tarjeta.rojo { border-color: #fca5a5; background: var(--rojo-claro); cursor: pointer; } .tarjeta.rojo .valor { color: var(--rojo); }
     .tarjeta .etq { font-size: .7rem; color: var(--texto-sec); text-transform: uppercase; letter-spacing: .03em; }
-    .tabs { display: flex; gap: 6px; margin: 16px 0 8px; border-bottom: 1px solid var(--borde); }
+    /* Barra fija: pestañas, filtros y buscador quedan visibles al hacer scroll (todas las pantallas). */
+    .barra { position: sticky; top: 0; z-index: 5; background: var(--fondo); margin: 0 -16px; padding: 4px 16px 0; }
+    .barra.pegada { box-shadow: 0 6px 12px -10px rgba(15, 23, 42, .35); }
+    .tabs { display: flex; gap: 6px; align-items: center; margin: 12px 0 8px; border-bottom: 1px solid var(--borde); }
+    .vista { margin-left: auto; display: none; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; background: var(--tarjeta); margin-bottom: 6px; }
+    .vista button { border: 0; background: none; font: inherit; font-size: .8rem; font-weight: 600; color: var(--texto-sec); padding: 6px 12px; cursor: pointer; }
+    .vista button + button { border-left: 1px solid var(--borde); }
+    .vista button[aria-pressed="true"] { background: var(--p); color: #fff; }
+    @media (min-width: 1100px) { .vista { display: flex; } } /* por debajo de 1100 px la tabla no entra sin cortarse */
     .tab { border: 0; background: none; font: inherit; font-weight: 700; color: var(--texto-sec); padding: 8px 12px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; }
     .tab.activa { color: var(--p); border-bottom-color: var(--p); }
     .tab .n { font-size: .75rem; background: var(--borde); color: var(--texto); border-radius: 999px; padding: 1px 7px; margin-left: 4px; }
@@ -50,7 +60,7 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
     .sol { background: var(--tarjeta); border: 1px solid var(--borde); border-left: 4px solid var(--p); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .sol.ya { opacity: .6; border-left-color: #94a3b8; }
-    .sol.vencida { border-left-color: var(--rojo); } .sol.encurso { border-left-color: var(--azul); }
+    .sol.vencida { border-left-color: var(--rojo); } .sol.encurso { border-left-color: var(--azul); } .sol.pronto { border-left-color: var(--naranja); }
     .fila1 { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
     .ot { font-weight: 800; font-size: 1.05rem; }
     .ot small { display: block; font-weight: 400; color: var(--texto-sec); font-size: .72rem; }
@@ -82,10 +92,40 @@
     .estado-vacio { text-align: center; padding: 60px 20px; color: var(--texto-sec); }
     .spin { width: 32px; height: 32px; border: 4px solid #dce6f0; border-top-color: var(--p); border-radius: 50%; margin: 0 auto 12px; animation: g .8s linear infinite; }
     @keyframes g { to { transform: rotate(360deg); } }
+    /* Vista de tabla (laptop y PC): una fila por solicitud, ya ordenada por urgencia. */
+    .tabla-wrap { overflow: clip; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; }
+    .tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .84rem; }
+    .tabla th { position: sticky; top: var(--alto-barra, 0px); z-index: 2; background: #f1f5f9; color: var(--texto-sec); font-size: .72rem; font-weight: 700;
+                text-transform: uppercase; letter-spacing: .03em; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+    .tabla td { padding: 8px 10px; border-bottom: 1px solid var(--borde); vertical-align: top; overflow-wrap: anywhere; }
+    .tabla tr:last-child td { border-bottom: 0; }
+    .tabla tbody tr:hover td { background: #f8fafc; }
+    .tabla td:first-child { box-shadow: inset 4px 0 0 var(--p); white-space: nowrap; }
+    .tabla tr.vencida td:first-child { box-shadow: inset 4px 0 0 var(--rojo); }
+    .tabla tr.pronto td:first-child { box-shadow: inset 4px 0 0 var(--naranja); }
+    .tabla tr.encurso td:first-child { box-shadow: inset 4px 0 0 var(--azul); }
+    .tabla tr.ya td { opacity: .6; } .tabla tr.ya td:first-child { box-shadow: inset 4px 0 0 #94a3b8; }
+    .tabla td b.f { display: block; font-size: .86rem; margin-bottom: 2px; }
+    .tabla .c-ot { font-weight: 800; white-space: nowrap; } .tabla .c-ot small { display: block; font-weight: 400; color: var(--texto-sec); font-size: .72rem; }
+    .tabla .c-emp { min-width: 180px; max-width: 300px; font-weight: 600; overflow-wrap: anywhere; }
+    .tabla .c-eq { min-width: 200px; max-width: 340px; } .tabla .c-eq > b { color: var(--p); }
+    .tabla .c-per { white-space: nowrap; } .tabla .c-per small, .tabla .c-eq small { display: block; color: var(--texto-sec); font-size: .74rem; }
+    .tabla .c-imp { min-width: 160px; max-width: 240px; font-size: .78rem; }
+    .tabla .c-imp .impacto { padding: 3px 7px; }
+    .tabla .motivo { border-top: 0; padding-top: 2px; font-size: .76rem; }
+    .tabla .motivo.corta { -webkit-line-clamp: 1; } /* una línea en la tabla; un toque la muestra completa */
     footer { margin-top: 28px; text-align: center; color: var(--texto-sec); font-size: .75rem; }
     @media (max-width: 680px) {
         .contenedor { padding: 14px 12px 40px; }
-        .tarjetas { grid-template-columns: repeat(3, 1fr); } .tarjeta { padding: 8px 4px; } .tarjeta .valor { font-size: 1.3rem; }
+        .barra { margin: 0 -12px; padding: 2px 12px 0; }
+        /* Indicadores en una sola tira deslizable: antes ocupaban 2 filas (3 + 2) y empujaban la primera tarjeta. */
+        .tarjetas { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 10px -12px 2px; padding: 0 12px 2px; }
+        .tarjetas::-webkit-scrollbar { display: none; }
+        .tarjeta { flex: 0 0 auto; display: flex; align-items: baseline; gap: 6px; padding: 6px 12px; text-align: left; }
+        .tarjeta .valor { font-size: 1.15rem; } .tarjeta .etq { white-space: nowrap; }
+        .tabs { margin: 8px 0 6px; }
+        .tarjeta.rojo { order: -1; } /* la alerta de vencidas, primero: si no, queda fuera de la pantalla */
+        .chips { margin: 6px 0; } .buscar { margin-bottom: 8px; } .buscar input { padding-top: 8px; padding-bottom: 8px; font-size: 16px; } /* 16 px: evita que iPhone haga zoom al escribir */
         .grid { grid-template-columns: 1fr; }
         .chips { flex-wrap: nowrap; overflow-x: auto; margin-left: -12px; margin-right: -12px; padding: 0 12px 4px; }
         .chip { flex: 0 0 auto; }
@@ -103,7 +143,19 @@
     const DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
     const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
     let D = null;
-    const est = { tab: 'lote', lab: '', q: '' };
+    // Vista: la que eligió la persona en este equipo; si nunca eligió, tabla en pantallas anchas y tarjetas en las demás.
+    const ANCHA = matchMedia('(min-width: 1100px)'), CABE_TABLA = matchMedia('(min-width: 1100px)');
+    const vistaGuardada = (() => { try { return localStorage.getItem('prioridades.vista'); } catch (e) { return null; } })();
+    const est = { tab: 'lote', lab: '', q: '', vista: vistaGuardada === 'tabla' || vistaGuardada === 'tarjetas' ? vistaGuardada : (ANCHA.matches ? 'tabla' : 'tarjetas') };
+    const enTabla = () => est.vista === 'tabla' && CABE_TABLA.matches;
+
+    // Orden por urgencia: primero lo pendiente, del compromiso más próximo (o ya vencido) al más lejano;
+    // lo que ya está calibrado/anulado va al final. El orden no cambia con el paso del tiempo, solo las etiquetas.
+    const instante = (iso) => { const t = Date.parse(iso || ''); return Number.isNaN(t) ? Infinity : t; };
+    const porUrgencia = (a, b) => (!!a.ya - !!b.ya) || (instante(a.compromiso_iso) - instante(b.compromiso_iso))
+        || String(a.ot).localeCompare(String(b.ot), 'es', {numeric: true});
+    const urgencia = (x) => { if (x.ya) return 'ya'; const t = instante(x.compromiso_iso); if (t === Infinity) return '';
+        const min = (t - Date.now()) / 60000; return min < 0 ? 'vencida' : min < 180 ? 'pronto' : ''; };
 
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -120,7 +172,8 @@
         return { cls: 'p-verde', txt: `en ${txt(min)}` };
     }
     const reloj = (iso) => { const r = restante(iso); return r ? `<span class="pill ${r.cls}" data-iso="${esc(iso)}">${r.txt}</span>` : ''; };
-    function refrescarRelojes() { document.querySelectorAll('[data-iso]').forEach(el => { const r = restante(el.dataset.iso); if (r) { el.className = 'pill ' + r.cls; el.textContent = r.txt; } }); }
+    function refrescarRelojes() { document.querySelectorAll('[data-iso]').forEach(el => { const r = restante(el.dataset.iso); if (r) { el.className = 'pill ' + r.cls; el.textContent = r.txt;
+        const u = el.closest('[data-u]'); if (u) { u.classList.toggle('vencida', r.cls === 'p-rojo'); u.classList.toggle('pronto', r.cls === 'p-naranja'); } } }); }
 
     function render() {
         const rechazo = D.decision === 'rechazado';
@@ -137,11 +190,18 @@
             <div class="tarjetas">${card(D.equipos, D.equipos === 1 ? 'Equipo' : 'Equipos')}${card(nSol, nSol === 1 ? 'Solicitud' : 'Solicitudes')}${card(D.labs.length, D.labs.length === 1 ? 'Laboratorio' : 'Laboratorios')}${
                 nVenc ? card(nVenc, 'Vencidas de antes', 'rojo', 'id="irVenc" title="Ver las vencidas"') : ''}${D.ya_trabajados ? card(D.ya_trabajados, 'Ya calibrado/anulado') : ''}</div>
             ${rechazo && D.motivo_rechazo ? `<div class="obs-lab"><b>Motivo del rechazo:</b> ${esc(D.motivo_rechazo)}</div>` : ''}
+            <div id="centinela"></div>
+            <div class="barra" id="barra">
             <div class="tabs">
                 <button class="tab ${est.tab === 'lote' ? 'activa' : ''}" data-t="lote">Este lote<span class="n">${nSol}</span></button>
                 ${ant.length ? `<button class="tab ${nVenc ? 'alerta' : ''} ${est.tab === 'ant' ? 'activa' : ''}" data-t="ant">De lotes anteriores<span class="n">${ant.length}</span></button>` : ''}
+                <div class="vista" role="group" aria-label="Cómo ver las solicitudes">
+                    <button type="button" data-v="tarjetas" aria-pressed="${est.vista === 'tarjetas'}"><i class="fa-solid fa-grip"></i> Tarjetas</button>
+                    <button type="button" data-v="tabla" aria-pressed="${est.vista === 'tabla'}"><i class="fa-solid fa-table-list"></i> Tabla</button>
+                </div>
             </div>
             <div id="filtros"></div>
+            </div>
             <div id="cuerpo"></div>
             <details class="leyenda"><summary><i class="fa-regular fa-circle-question"></i> ¿Qué significa cada dato?</summary>
                 <p><b>Compromiso:</b> fecha y hora en que el cliente espera el equipo; la etiqueta de color cuenta el tiempo que queda (en rojo, ya venció).</p>
@@ -153,8 +213,27 @@
             <footer>Test &amp; Control · Reporte automático</footer>`;
         document.querySelectorAll('.tab').forEach(b => b.onclick = () => { est.tab = b.dataset.t; est.lab = ''; render(); });
         const iv = document.getElementById('irVenc'); if (iv) iv.onclick = () => { est.tab = 'ant'; render(); };
-        renderFiltros(); renderCuerpo();
+        document.querySelectorAll('.vista button').forEach(b => b.onclick = () => {
+            est.vista = b.dataset.v;
+            try { localStorage.setItem('prioridades.vista', est.vista); } catch (e) {}
+            document.querySelectorAll('.vista button').forEach(o => o.setAttribute('aria-pressed', String(o.dataset.v === est.vista)));
+            renderCuerpo();
+        });
+        renderFiltros(); renderCuerpo(); vigilarBarra();
     }
+
+    // La cabecera de la tabla se fija justo debajo de la barra; la barra muestra una sombra solo cuando ya está pegada arriba.
+    let obsAlto = null, obsPegada = null;
+    function vigilarBarra() {
+        const barra = document.getElementById('barra'), centinela = document.getElementById('centinela');
+        if (obsAlto) obsAlto.disconnect(); if (obsPegada) obsPegada.disconnect();
+        obsAlto = new ResizeObserver(() => document.documentElement.style.setProperty('--alto-barra', barra.offsetHeight + 'px'));
+        obsAlto.observe(barra);
+        obsPegada = new IntersectionObserver(([e]) => barra.classList.toggle('pegada', !e.isIntersecting));
+        obsPegada.observe(centinela);
+    }
+    // Al girar el celular o cambiar el tamaño de la ventana, se pasa de tabla a tarjetas (o al revés) sin recargar.
+    CABE_TABLA.addEventListener('change', () => { if (D) renderCuerpo(); });
 
     function renderFiltros() {
         const f = document.getElementById('filtros');
@@ -175,7 +254,7 @@
     function tarjetaLote(x) {
         const imp = x.impacto;
         const sinImpacto = imp && /^sin impacto/i.test(imp.texto || '');
-        return `<div class="sol ${x.ya ? 'ya' : ''}">
+        return `<div class="sol ${urgencia(x)}"${x.ya ? '' : ' data-u'}>
             <div class="fila1"><div class="ot">${esc(x.ot)}${x._lab ? ` <span class="pill p-lab">${esc(x._lab)}</span>` : ''}${x.ingreso ? `<small>Ingresó ${esc(x.ingreso)}</small>` : ''}</div>
                 <div class="comp"><b>${esc(x.compromiso || '-')}</b>${x.ya ? '<span class="pill p-gris">✓ listo</span>' : reloj(x.compromiso_iso)}</div></div>
             <div class="empresa corta" title="${esc(x.empresa)}">${esc(x.empresa)}</div>
@@ -205,24 +284,67 @@
         </div>`;
     }
 
+    // Celda de compromiso común a las dos tablas: fecha y cuenta regresiva en vivo.
+    const celdaComp = (x) => `<td><b class="f">${esc(x.compromiso || '-')}</b>${x.ya ? '<span class="pill p-gris">✓ listo</span>' : reloj(x.compromiso_iso)}</td>`;
+
+    function filaLote(x) {
+        const imp = x.impacto, sinImpacto = imp && /^sin impacto/i.test(imp.texto || '');
+        const aviso = x.tarde ? ` <span class="tarde" title="Se pidió o aprobó cuando el compromiso ya había pasado">⚠</span>` : '';
+        return `<tr class="${urgencia(x)}"${x.ya ? '' : ' data-u'}>
+            ${celdaComp(x)}
+            <td class="c-ot">${esc(x.ot)}${aviso}${x.ingreso ? `<small>Ingresó ${esc(x.ingreso)}</small>` : ''}</td>
+            <td><span class="pill p-lab">${esc(x._lab)}</span></td>
+            <td class="c-emp"><div class="corta" title="${esc(x.empresa)}">${esc(x.empresa)}</div></td>
+            <td class="c-eq"><b>${x.cant}×</b> ${esc(x.equipo)}${x.faltan ? ` <span class="pill p-naranja">Faltan ${x.faltan} de ${x.cant}</span>` : ''}
+                ${x.ya ? `<small>✓ ${esc(x.ya)}. No requiere atención.</small>` : ''}
+                ${x.motivo ? `<div class="motivo corta"><i class="fa-regular fa-comment"></i>${esc(x.motivo)}</div>` : ''}</td>
+            <td class="c-per">${esc(x.ejecutiva || '-')}<small>Solicitó ${esc(x.solicito || '-')}</small></td>
+            ${D.con_impacto ? `<td class="c-imp">${imp && imp.texto ? (sinImpacto ? '<span class="sin-imp">Sin impacto</span>'
+                : `<div class="impacto imp-${esc(imp.nivel || 'bajo')}">${esc(imp.texto)}</div>`) : '-'}</td>` : ''}
+        </tr>`;
+    }
+    const tablaLote = (filas) => `<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Compromiso</th><th>OT</th><th>Lab.</th><th>Empresa</th><th>Equipo y motivo</th><th>Ejecutivo</th>${D.con_impacto ? '<th>Impacto</th>' : ''}</tr></thead>
+        <tbody>${filas.map(filaLote).join('')}</tbody></table></div>`;
+
+    function filaAnterior(a) {
+        return `<tr class="${a.vencida ? 'vencida' : 'encurso'}">
+            ${celdaComp(a)}
+            <td class="c-ot">${esc(a.ot)}</td>
+            <td class="c-emp"><div class="corta" title="${esc(a.empresa)}">${esc(a.empresa)}</div></td>
+            <td class="c-eq"><b>${a.cant}×</b> ${esc(a.equipo || '-')}
+                ${a.sin_verificar ? '<div><span class="pill p-naranja" style="white-space:normal">Sin verificar: confirmar con el laboratorio</span></div>' : ''}
+                ${a.obs ? `<div class="obs-lab corta" style="margin-top:4px">📝 <b>Laboratorio:</b> ${esc(a.obs)}</div>` : ''}</td>
+            <td class="c-per">${esc(a.ejecutiva || '-')}<small>Solicitada ${esc(a.solicitada || '-')} · Aprobada ${esc(a.aprobada || '-')}</small></td>
+        </tr>`;
+    }
+    const tablaAnteriores = (lista) => `<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Compromiso</th><th>OT</th><th>Empresa</th><th>Equipo</th><th>Ejecutivo</th></tr></thead>
+        <tbody>${lista.map(filaAnterior).join('')}</tbody></table></div>`;
+
     function renderCuerpo() {
         const c = document.getElementById('cuerpo');
+        const tabla = enTabla();
         if (est.tab === 'ant') {
-            const ant = (D.anteriores || []).filter(coincide);
+            const ant = (D.anteriores || []).filter(coincide).sort(porUrgencia);
             const venc = ant.filter(a => a.vencida), curso = ant.filter(a => !a.vencida);
-            c.innerHTML = (venc.length ? `<h2 class="lab rojo">⚠️ Compromiso vencido <small>${plural(venc.length, 'solicitud', 'solicitudes')} · ya pasó la hora y siguen sin calibrar/certificar</small></h2><div class="grid">${venc.map(tarjetaAnterior).join('')}</div>` : '')
-                + (curso.length ? `<h2 class="lab azul">⏳ En curso, dentro del plazo <small>${plural(curso.length, 'solicitud', 'solicitudes')}</small></h2><div class="grid">${curso.map(tarjetaAnterior).join('')}</div>` : '')
+            const bloque = (lista) => tabla ? tablaAnteriores(lista) : `<div class="grid">${lista.map(tarjetaAnterior).join('')}</div>`;
+            c.innerHTML = (venc.length ? `<h2 class="lab rojo">⚠️ Compromiso vencido <small>${plural(venc.length, 'solicitud', 'solicitudes')} · ya pasó la hora y siguen sin calibrar/certificar</small></h2>${bloque(venc)}` : '')
+                + (curso.length ? `<h2 class="lab azul">⏳ En curso, dentro del plazo <small>${plural(curso.length, 'solicitud', 'solicitudes')}</small></h2>${bloque(curso)}` : '')
                 || '<div class="vacio">Nada coincide con la búsqueda.</div>';
             enlazarTextos(c);
             return;
         }
-        // Una sola grilla continua (ordenada por laboratorio) con el laboratorio como etiqueta en cada tarjeta: con
+        // Una sola lista continua, ordenada por urgencia, con el laboratorio como etiqueta en cada solicitud: con
         // secciones separadas, un laboratorio con 1 solicitud dejaba media pantalla vacía en laptop/PC.
         const filas = D.labs.filter(l => !est.lab || l.nombre === est.lab)
-            .flatMap(l => l.filas.filter(coincide).map(x => ({...x, _lab: l.nombre})));
+            .flatMap(l => l.filas.filter(coincide).map(x => ({...x, _lab: l.nombre})))
+            .sort(porUrgencia);
         const eq = filas.reduce((a, x) => a + x.cant, 0);
+        const nVenc = filas.filter(x => urgencia(x) === 'vencida').length, nPronto = filas.filter(x => urgencia(x) === 'pronto').length;
+        const alerta = [nVenc ? `<b class="tarde">${plural(nVenc, 'vencida')}</b>` : '', nPronto ? `<b style="color:var(--naranja)">${nPronto} ${nPronto === 1 ? 'vence' : 'vencen'} en menos de 3 h</b>` : '']
+            .filter(Boolean).map(t => ' · ' + t).join('');
         c.innerHTML = filas.length
-            ? `<div class="resumen-lista">${plural(filas.length, 'solicitud', 'solicitudes')} · ${plural(eq, 'equipo')}${est.lab ? ' en ' + esc(est.lab) : ''}</div><div class="grid">${filas.map(tarjetaLote).join('')}</div>`
+            ? `<div class="resumen-lista">${plural(filas.length, 'solicitud', 'solicitudes')} · ${plural(eq, 'equipo')}${est.lab ? ' en ' + esc(est.lab) : ''}${alerta} · ordenadas por urgencia</div>
+               ${tabla ? tablaLote(filas) : `<div class="grid">${filas.map(tarjetaLote).join('')}</div>`}`
             : `<div class="vacio">${D.labs.length ? 'Nada coincide con la búsqueda.' : 'No hay solicitudes en este lote.'}</div>`;
         enlazarTextos(c);
     }
