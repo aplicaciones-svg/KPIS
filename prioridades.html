@@ -112,6 +112,8 @@
     .tabla .c-per { white-space: nowrap; } .tabla .c-per small, .tabla .c-eq small { display: block; color: var(--texto-sec); font-size: .74rem; }
     .tabla .c-imp { min-width: 160px; max-width: 240px; font-size: .78rem; }
     .tabla .c-imp .impacto { padding: 3px 7px; }
+    .tabla small.det { display: block; color: var(--texto-sec); font-size: .72rem; margin-top: 2px; }
+    .tabla small.tarde { color: var(--rojo) !important; }
     .tabla .motivo { border-top: 0; padding-top: 2px; font-size: .76rem; }
     .tabla .motivo.corta { -webkit-line-clamp: 1; } /* una línea en la tabla; un toque la muestra completa */
     footer { margin-top: 28px; text-align: center; color: var(--texto-sec); font-size: .75rem; }
@@ -285,22 +287,27 @@
     }
 
     // Celda de compromiso común a las dos tablas: fecha y cuenta regresiva en vivo.
-    const celdaComp = (x) => `<td><b class="f">${esc(x.compromiso || '-')}</b>${x.ya ? '<span class="pill p-gris">✓ listo</span>' : reloj(x.compromiso_iso)}</td>`;
+    const celdaComp = (x, extra = '') => `<td><b class="f">${esc(x.compromiso || '-')}</b>${x.ya ? '<span class="pill p-gris">✓ listo</span>' : reloj(x.compromiso_iso)}${extra}</td>`;
 
     function filaLote(x) {
         const imp = x.impacto, sinImpacto = imp && /^sin impacto/i.test(imp.texto || '');
         const aviso = x.tarde ? ` <span class="tarde" title="Se pidió o aprobó cuando el compromiso ya había pasado">⚠</span>` : '';
+        // Mismos datos que la tarjeta, en letra pequeña: plazo normal bajo el compromiso, Pidió/Aprobó bajo el ejecutivo.
+        const plazo = x.plazo_normal ? `<small class="det">Plazo normal ${esc(x.plazo_normal)}</small>${x.plazo_restante
+            ? `<small class="det ${x.plazo_restante === 'vencido' ? 'tarde' : ''}">${x.plazo_restante === 'vencido' ? 'Ya estaba vencido' : 'Le quedaban ' + esc(x.plazo_restante)}</small>` : ''}` : '';
+        const cls = x.tarde ? ' class="tarde"' : '';
+        const tiempos = (x.pidio ? `<small${cls}>${x.tarde ? '⚠ ' : ''}Pidió ${esc(x.pidio)}</small>` : '') + (x.aprobo ? `<small${cls}>Aprobó ${esc(x.aprobo)}</small>` : '');
         return `<tr class="${urgencia(x)}"${x.ya ? '' : ' data-u'}>
-            ${celdaComp(x)}
+            ${celdaComp(x, plazo)}
             <td class="c-ot">${esc(x.ot)}${aviso}${x.ingreso ? `<small>Ingresó ${esc(x.ingreso)}</small>` : ''}</td>
             <td><span class="pill p-lab">${esc(x._lab)}</span></td>
             <td class="c-emp"><div class="corta" title="${esc(x.empresa)}">${esc(x.empresa)}</div></td>
             <td class="c-eq"><b>${x.cant}×</b> ${esc(x.equipo)}${x.faltan ? ` <span class="pill p-naranja">Faltan ${x.faltan} de ${x.cant}</span>` : ''}
                 ${x.ya ? `<small>✓ ${esc(x.ya)}. No requiere atención.</small>` : ''}
                 ${x.motivo ? `<div class="motivo corta"><i class="fa-regular fa-comment"></i>${esc(x.motivo)}</div>` : ''}</td>
-            <td class="c-per">${esc(x.ejecutiva || '-')}<small>Solicitó ${esc(x.solicito || '-')}</small></td>
+            <td class="c-per">${esc(x.ejecutiva || '-')}<small>Solicitó ${esc(x.solicito || '-')}</small>${tiempos}</td>
             ${D.con_impacto ? `<td class="c-imp">${imp && imp.texto ? (sinImpacto ? '<span class="sin-imp">Sin impacto</span>'
-                : `<div class="impacto imp-${esc(imp.nivel || 'bajo')}">${esc(imp.texto)}</div>`) : '-'}</td>` : ''}
+                : `<div class="impacto imp-${esc(imp.nivel || 'bajo')}">${esc(imp.texto)}${imp.sub ? `<small>${esc(imp.sub)}</small>` : ''}</div>`) : '-'}</td>` : ''}
         </tr>`;
     }
     const tablaLote = (filas) => `<div class="tabla-wrap"><table class="tabla"><thead><tr><th>Compromiso</th><th>OT</th><th>Lab.</th><th>Empresa</th><th>Equipo y motivo</th><th>Ejecutivo</th>${D.con_impacto ? '<th>Impacto</th>' : ''}</tr></thead>
