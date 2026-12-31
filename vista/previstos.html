@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Desglose de equipos previstos</title>
+<style>
+:root{--azul:#0b5c7a;--marca:#123a4a;--tinta:#1c2a33;--sec:#526470;--linea:#e3e8ec;--borde:#b4c0ca;--fondo:#e9edf0;--claro:#e6f0f4;--verde:#1b6e43;--rojo:#a8321f;--ambar:#8a5208}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:15px/1.5 "Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--azul)}
+:focus-visible{outline:3px solid #e39a5f;outline-offset:2px}
+/* menu */
+nav{position:fixed;inset:0 auto 0 0;width:224px;background:var(--marca);color:#fff;padding:24px 0;display:flex;flex-direction:column;overflow:auto;z-index:5;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav strong{padding:0 20px 18px;font-size:17px;line-height:1.3}
+nav strong small{display:block;font-weight:400;font-size:13.5px;color:#d5e3e9}
+nav a{color:#d5e3e9;text-decoration:none;padding:9px 20px}
+nav a:hover{background:#1b4c60;color:#fff}
+nav a.on{background:#fff;color:var(--azul);font-weight:600}
+nav button{margin:20px 20px 0;padding:9px 10px;font:inherit;font-size:14px;background:transparent;color:#fff;border:1px solid #7fa3b1;border-radius:4px;cursor:pointer}
+nav button:hover{background:#1b4c60}
+/* secciones */
+main{margin-left:224px;padding:24px}
+.h{max-width:1180px;margin:0 auto 24px;padding:32px 36px 28px;background:#fff;border-radius:6px}
+h1{font-size:28px;line-height:1.2;margin:0 0 4px;text-wrap:balance}
+h2{font-size:18px;line-height:1.3;margin:26px 0 8px}
+.sub{color:var(--sec);margin:0 0 18px}
+.nota{color:var(--sec);font-size:13px;margin:6px 0 0}
+/* cifras */
+.p{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:0 22px;border-top:2px solid var(--azul);border-bottom:1px solid #d4dce2}
+.p>div{padding:12px 0 13px}
+.p span.t{display:block;font-weight:600;color:var(--azul)}
+.p strong{display:block;font-size:30px;line-height:1.25;font-variant-numeric:tabular-nums}
+.p strong small{display:inline;font-size:16px;font-weight:600;color:var(--sec)}
+.p small{display:block;color:var(--sec);font-size:13.5px}
+.ok{color:var(--verde)!important}.no{color:var(--rojo)!important}.av{color:var(--ambar)!important}
+.b{display:block;height:8px;background:#e6ebee;margin:6px 0 5px}
+.b i{display:block;height:100%;background:var(--azul)}
+.c{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 36px}
+/* comparativo */
+.cmp{padding:10px 0;border-bottom:1px solid var(--linea)}
+.cmp header{display:flex;justify-content:space-between;gap:12px;font-weight:600;margin-bottom:5px}
+.cmp div{display:grid;grid-template-columns:44px minmax(0,1fr) 62px;gap:10px;align-items:center;font-size:14px;line-height:1.6}
+.cmp div i{display:block;height:15px;background:var(--azul)}
+.cmp div.ant i{background:var(--borde)}
+.cmp div b{text-align:right;font-variant-numeric:tabular-nums}
+/* el dia en una mirada */
+.dia{list-style:none;margin:0;padding:0}
+.dia a{display:grid;grid-template-columns:74px minmax(0,1fr) 14px;gap:14px;align-items:center;min-height:46px;padding:7px 0;border-bottom:1px solid var(--linea);color:inherit;text-decoration:none}
+.dia a:hover{background:#f4f8fa}
+.dia b{font-size:20px;color:var(--azul);text-align:right;font-variant-numeric:tabular-nums}
+.dia a::after{content:"\203A";color:var(--sec);font-size:20px}
+/* tablas */
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 9px;border-bottom:1px solid var(--linea);text-align:left;vertical-align:top}
+th{color:var(--sec);font-weight:600;font-size:14px;line-height:1.3;vertical-align:bottom}
+.r{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover>td{background:#f4f8fa}
+tr.total>td{font-weight:700;border-top:2px solid var(--azul);border-bottom:0}
+tr.top>td{background:var(--claro)}
+tr.top>td:first-child{font-weight:700}
+.marca{display:inline-block;margin-left:8px;padding:0 7px;border-radius:3px;background:var(--azul);color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.ct{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:10px;align-items:center}
+.ct i{display:block;height:12px;background:#e6ebee}
+.ct i i{height:100%;background:var(--azul)}
+.ct b{text-align:right;font-variant-numeric:tabular-nums}
+/* desglose por metrologo */
+.ver{font:inherit;font-variant-numeric:tabular-nums;font-weight:600;color:var(--azul);background:none;border:0;border-bottom:1px solid var(--borde);padding:0 2px;cursor:pointer}
+.ver:hover{border-color:var(--azul);background:var(--claro)}
+.ver[aria-expanded=true]{background:var(--azul);color:#fff;border-color:var(--azul)}
+.ct .ver{justify-self:end}
+tr.det>td{background:#f4f8fa!important;padding:12px}
+.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px 20px}
+.dg h3{font-size:15px;margin:0 0 4px}
+.dg h3 span{font-weight:400;color:var(--sec)}
+.dg table{background:#fff}
+.dg td,.dg th{padding:5px 8px;font-size:13.5px}
+.cli{display:block;color:var(--sec);font-size:12.5px;line-height:1.35}
+.aj{display:inline-block;padding:0 7px;border-radius:3px;background:#fbf0dc;color:#764405;font-size:12.5px;font-weight:600}
+.aj.hecho{background:#e2f1e8;color:#165a37}
+/* previstos */
+.labs{columns:3 270px;column-gap:28px}
+.lab{break-inside:avoid;margin:0 0 20px}
+.lab header{display:flex;justify-content:space-between;gap:10px;font-weight:700;border-bottom:2px solid var(--azul);padding-bottom:4px}
+.lab ul{list-style:none;margin:0;padding:0}
+.lab li>a,.lab li>span{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--linea);color:inherit;text-decoration:none}
+.lab li b{font-variant-numeric:tabular-nums}
+.lab li>a b{color:var(--azul);text-decoration:underline;text-underline-offset:3px}
+.lab li>a:hover{background:#f4f8fa}
+.lab summary{display:flex;justify-content:space-between;gap:12px;padding:7px 0;cursor:pointer;color:var(--azul);font-weight:600;list-style:none}
+.lab summary::-webkit-details-marker{display:none}
+.lab summary::before{content:"+";margin-right:-4px}
+.lab details[open] summary::before{content:"\2212"}
+.lab summary span{flex:1}
+.estado{max-width:380px;margin:30vh auto 0;padding:0 24px;text-align:center;font-size:17px}
+/* celular */
+.bar,#hoja{display:none}
+@media (max-width:980px){
+nav{position:sticky;inset:0 auto auto 0;width:auto;flex-direction:row;padding:0}
+nav strong,nav button{display:none}
+nav a{white-space:nowrap;padding:14px}
+html{scroll-padding-top:62px}
+main{margin:0;padding:12px 12px 84px}
+.h{padding:22px 16px;margin-bottom:12px}
+h1{font-size:23px}
+.c{grid-template-columns:minmax(0,1fr)}
+.p{grid-template-columns:repeat(2,minmax(0,1fr))}
+.p strong{font-size:27px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--borde)}
+.bar button{font:inherit;font-weight:600;min-height:46px;border:1px solid var(--azul);border-radius:4px;background:#fff;color:var(--azul);cursor:pointer}
+.bar #sig{background:var(--azul);color:#fff}
+.bar button:disabled,.bar #sig:disabled{border-color:#d4dce2;background:#fff;color:#7b8892}
+.bar small{display:block;font-weight:400;font-size:12.5px;line-height:1.1}
+#hoja[open]{display:block;position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:86vh;margin:0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:8px 8px 0 0;overflow:auto;color:var(--tinta)}
+#hoja::backdrop{background:rgba(18,40,52,.55)}
+#hoja h2{margin:0 0 8px}
+#hoja button{display:block;width:100%;min-height:46px;padding:0 10px;font:inherit;font-size:16px;text-align:left;border:0;border-bottom:1px solid var(--linea);background:#fff;color:var(--tinta)}
+#hoja button.on{background:var(--claro);color:var(--azul);font-weight:700}
+#hoja .cerrar{margin-top:12px;text-align:center;border:1px solid var(--borde);border-radius:4px}
+}
+@media (max-width:640px){
+th,td{padding:8px 5px;font-size:14px}
+th{font-size:13px}
+.ver{min-height:32px;min-width:32px}
+.ct{grid-template-columns:minmax(0,1fr) 40px;gap:7px}
+.lab li>a,.lab li>span,.lab summary{min-height:40px;align-items:center}
+/* tablas anchas: cada fila pasa a ser una ficha */
+.fichas thead{display:none}
+.fichas,.fichas tbody{display:block}
+.fichas tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;padding:12px 0;border-bottom:1px solid #d4dce2}
+.fichas td{display:block;padding:0;border:0;text-align:left;overflow-wrap:anywhere}
+.fichas td::before{content:attr(data-h);display:block;color:var(--sec);font-size:12.5px;font-weight:400;line-height:1.3}
+.fichas td:first-child,.fichas td.ancho{grid-column:1/-1}
+.fichas td:first-child{font-weight:700;font-size:15px}
+.fichas td:first-child::before{display:none}
+.fichas tr.top{padding:12px 8px;background:var(--claro)}
+.fichas tr.top>td{background:none}
+td{vertical-align:middle}
+tr.det>td{padding:10px 8px}
+.dg thead{display:none}
+.dg table,.dg tbody{display:block}
+.dg tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:9px 8px;border-bottom:1px solid var(--linea)}
+.dg td{padding:0;border:0;overflow-wrap:anywhere}
+.dg td:first-child,.dg td:last-child{grid-column:1/-1}
+.dg td.r{font-weight:700}
+.dg td.vacio{display:none}
+.carga th,.carga td{padding:8px 3px;font-size:13.5px}
+.carga th{font-size:12px}
+th.tot{width:42%}
+.fichas tr.total{border-top:2px solid var(--azul);border-bottom:0}
+.fichas tr.total>td{border:0}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{@page{size:A4;margin:12mm}nav,.bar,#hoja{display:none!important}body{background:#fff;font-size:12px}main{margin:0;padding:0}.h{padding:0 0 14px;max-width:none}.p{grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}tr,.lab,.cmp{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+/* propio de esta pagina */
+nav button.lab{display:flex;justify-content:space-between;gap:10px;margin:0;padding:9px 20px;border:0;border-radius:0;color:#d5e3e9;font-size:15px;text-align:left}
+nav button.lab:hover{color:#fff}
+nav button.lab.on{background:#fff;color:var(--azul);font-weight:600}
+nav button.lab b{font-weight:600;font-variant-numeric:tabular-nums}
+.volver{display:inline-block;margin-bottom:10px;font-weight:600;text-decoration:none}
+.volver:hover{text-decoration:underline}
+.elige{display:grid;grid-template-columns:auto minmax(0,440px);gap:12px;align-items:center;margin:0 0 18px;font-weight:600}
+.elige select{width:100%;min-height:44px;padding:0 10px;font:inherit;font-weight:400;color:var(--tinta);background:#fff;border:1px solid var(--borde);border-radius:4px}
+.aviso{margin:16px 0 0}
+.lista{list-style:none;margin:0;padding:0}
+.lista button{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 44px 46px;gap:10px;align-items:center;width:100%;min-height:42px;padding:5px 6px;font:inherit;text-align:left;color:inherit;background:none;border:0;border-bottom:1px solid var(--linea);cursor:pointer}
+.lista button:hover{background:#f4f8fa}
+.lista button[aria-pressed=true]{background:var(--claro);color:var(--azul);font-weight:700}
+.lista i{display:block;height:12px;background:#e6ebee}
+.lista i i{height:100%;background:var(--azul)}
+.lista b{text-align:right;font-variant-numeric:tabular-nums}
+.lista small{text-align:right;color:var(--sec);font-size:13.5px}
+.limpiar{font:inherit;font-weight:600;margin-left:10px;padding:3px 10px;border:1px solid var(--azul);border-radius:4px;background:#fff;color:var(--azul);cursor:pointer}
+@media (max-width:980px){nav button.lab{display:flex;flex:none;gap:7px;padding:14px;white-space:nowrap}}
+.mov{display:none}
+@media (max-width:640px){.fichas td.mov{display:block}.fichas td.esc{display:none}.elige{grid-template-columns:minmax(0,1fr);gap:4px}.elige select{font-size:16px}.lista button{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 38px 42px;gap:8px}.limpiar{min-height:36px}}
+@media print{.volver,.elige,.limpiar{display:none}}
+</style>
+</head>
+<body>
+<div id="app"><p class="estado" role="status">Abriendo el desglose&#8230;</p></div>
+<script>
+// Desglose de "Equipos previstos" del Reporte Ejecutivo de KPIs. Datos: <token>_previstos.json en Supabase.
+// ?lab= y ?equipo= abren directo un laboratorio o un equipo. El archivo publicado usa solo caracteres ASCII.
+const SUPABASE_URL = 'https://zrdlvykhircycpxqjlug.supabase.co';
+const SUPABASE_URL_ANTERIOR = 'https://tbvkfbppzgsgacdyhqcn.supabase.co';
+const SUPABASE_BUCKET = 'ReportesSeguimientoOperativo';
+const SEP = '||';
+const REPORTE = './';
+
+let DATOS = null, vista = null, filtro = '';
+const params = new URLSearchParams(location.search), token = params.get('token') || '';
+const $ = (s, p = document) => p.querySelector(s);
+const $$ = (s, p = document) => [...p.querySelectorAll(s)];
+const num = v => Number(v) || 0;
+const fmtN = v => num(v).toLocaleString('es-PE');
+const esc = s => s === undefined || s === null ? '' : String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fecha = iso => { if (!iso) return '\u2014'; const p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : esc(iso); };
+const low = s => String(s || '').toLowerCase();
+const corto = s => String(s || '').replace(/^Laboratorio de /i, '');
+const cuantos = (n, uno, varios) => fmtN(n) + ' ' + (num(n) === 1 ? uno : varios);
+const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+const estado = t => { $('#app').innerHTML = '<p class="estado" role="status">' + t + '</p>'; };
+const kpi = (t, v, d) => '<div><span class="t">' + t + '</span><strong>' + v + '</strong>' + (d ? '<small>' + d + '</small>' : '') + '</div>';
+
+// Vista = la cifra que se desglosa: un equipo de un laboratorio, un laboratorio entero o todo.
+function armarVista(lab, equipo) {
+    const E = DATOS.equipos;
+    if (equipo) {
+        const e = E.find(x => low(x.lab) === low(lab) && low(x.nombre) === low(equipo)) || (!lab && E.find(x => low(x.nombre) === low(equipo)));
+        if (e) return { tipo: 'equipo', lab: e.lab, equipo: e.nombre, titulo: e.nombre, sub: e.lab, equipos: [e] };
+    }
+    if (lab) {
+        const l = E.filter(x => low(x.lab) === low(lab));
+        if (l.length) return { tipo: 'lab', lab: l[0].lab, equipo: '', titulo: l[0].lab, sub: 'Todos los equipos del laboratorio', equipos: l };
+    }
+    return { tipo: 'todos', lab: '', equipo: '', titulo: 'Todos los equipos previstos', sub: 'Todos los laboratorios', equipos: E };
+}
+
+function elegir(valor) {
+    const p = String(valor || '').split(SEP);
+    vista = armarVista(p[0] || '', p[1] || '');
+    filtro = '';
+    const u = new URL(location.href);
+    [['lab', vista.lab], ['equipo', vista.equipo]].forEach(([k, v]) => v ? u.searchParams.set(k, v) : u.searchParams.delete(k));
+    try { history.replaceState(null, '', u.toString()); } catch (e) { /* vista previa desde un archivo */ }
+    pintar();
+    scrollTo({ top: 0, behavior: 'instant' });
+}
+
+// Junta el detalle de los equipos de la vista por proforma, empresa y ejecutivo.
+function filasDe(v) {
+    const m = {};
+    v.equipos.forEach(eq => (eq.detalle || []).forEach(d => {
+        const k = [d.p, d.e, d.j, d.f].join(SEP), f = m[k] || (m[k] = { p: d.p, e: d.e, j: d.j, f: d.f, c: 0, eqs: {} });
+        f.c += d.c;
+        const n = v.tipo === 'todos' ? eq.nombre + ' (' + corto(eq.lab) + ')' : eq.nombre;
+        f.eqs[n] = (f.eqs[n] || 0) + d.c;
+    }));
+    return Object.values(m).sort((a, b) => b.c - a.c || String(a.e).localeCompare(String(b.e)));
+}
+function listaEquipos(eqs) {
+    const k = Object.keys(eqs).sort((a, b) => eqs[b] - eqs[a]);
+    return k.slice(0, 4).map(x => esc(x) + ' ' + fmtN(eqs[x])).join(' \u00b7 ') + (k.length > 4 ? ' \u00b7 y ' + (k.length - 4) + ' m\u00e1s' : '');
+}
+// Lista con barras: cada fila es un boton (elegir laboratorio o equipo, o filtrar por ejecutivo).
+function lista(items, total, attr, activo) {
+    const max = Math.max(1, ...items.map(i => i.n));
+    return '<ul class="lista">' + items.map(i => '<li><button type="button" data-' + attr + '="' + esc(i.v) + '"' + (activo === undefined ? '' : ' aria-pressed="' + (activo === i.v) + '"') + '><span>' + esc(i.t)
+        + '</span><i><i style="width:' + i.n / max * 100 + '%"></i></i><b>' + fmtN(i.n) + '</b><small>' + pct(i.n, total) + ' %</small></button></li>').join('') + '</ul>';
+}
+
+function pintar() {
+    const v = vista, det = filasDe(v), total = v.equipos.reduce((s, e) => s + num(e.total), 0), verEq = v.tipo !== 'equipo';
+    const porEj = {}, porEmp = {}, profs = new Set(), labs = {}, totLab = {};
+    det.forEach(d => { porEj[d.j] = (porEj[d.j] || 0) + d.c; porEmp[d.e] = (porEmp[d.e] || 0) + d.c; if (d.p) profs.add(d.p); });
+    DATOS.equipos.forEach(e => { (labs[e.lab] = labs[e.lab] || []).push(e); totLab[e.lab] = (totLab[e.lab] || 0) + num(e.total); });
+    const general = Object.values(totLab).reduce((a, b) => a + b, 0), desc = o => Object.keys(o).sort((a, b) => o[b] - o[a]);
+    const ejs = desc(porEj), emps = desc(porEmp), top = emps[0], pTop = top ? pct(porEmp[top], total) : 0;
+    const filas = det.filter(d => !filtro || d.j === filtro), tot = filas.reduce((s, d) => s + d.c, 0);
+
+    const op = (val, t, sel) => '<option value="' + esc(val) + '"' + (sel ? ' selected' : '') + '>' + t + '</option>';
+    const opciones = op(SEP, 'Todos los equipos previstos (' + fmtN(general) + ')', v.tipo === 'todos') + Object.keys(labs).map(l => '<optgroup label="' + esc(l) + '">'
+        + op(l + SEP, 'Todo el laboratorio (' + fmtN(totLab[l]) + ')', v.tipo === 'lab' && v.lab === l)
+        + labs[l].map(e => op(e.lab + SEP + e.nombre, esc(e.nombre) + ' (' + fmtN(e.total) + ')', v.tipo === 'equipo' && v.equipos[0] === e)).join('') + '</optgroup>').join('');
+
+    let h = '<a class="volver" href="' + REPORTE + '?token=' + encodeURIComponent(token) + '#previstos">\u2039 Volver al reporte de KPIs</a>'
+        + '<h1>' + esc(v.titulo) + '</h1><p class="sub">' + esc(v.sub) + ' \u00b7 Proformas aceptadas que a\u00fan no tienen orden de trabajo \u00b7 Reporte del ' + fecha(DATOS.report_date) + '</p>'
+        + '<label class="elige"><span>Ver laboratorio o equipo</span><select id="sel">' + opciones + '</select></label>'
+        + '<div class="p" style="--n:4">' + kpi('Equipos previstos', fmtN(total)) + kpi('Empresas', fmtN(emps.length)) + kpi('Proformas', fmtN(profs.size))
+        + (verEq ? kpi('Tipos de equipo', fmtN(v.equipos.length)) : kpi('Empresa principal', pTop + ' %', esc(top))) + '</div>';
+    if (top && pTop >= 50 && emps.length > 1) h += '<p class="aviso"><b>' + fmtN(porEmp[top]) + ' de los ' + fmtN(total) + ' equipos (' + pTop + ' %)</b> son de <b>' + esc(top) + '</b>' + (/\.$/.test(top) ? '' : '.') + ' El resto se reparte entre ' + cuantos(emps.length - 1, 'empresa', 'empresas') + '.</p>';
+
+    const ejec = '<div><h2>Por ejecutivo comercial</h2>' + (ejs.length > 1 ? '<p class="nota" style="margin:-4px 0 4px">Toca un nombre para filtrar la lista de empresas.</p>' : '') + lista(ejs.map(j => ({ v: j, t: j, n: porEj[j] })), total, 'ej', filtro) + '</div>';
+    const eqs = [...v.equipos].sort((a, b) => num(b.total) - num(a.total));
+    const otra = v.tipo === 'todos' && Object.keys(labs).length > 1
+        ? '<div><h2>Por laboratorio</h2><p class="nota" style="margin:-4px 0 4px">Toca un laboratorio para abrirlo.</p>' + lista(desc(totLab).map(l => ({ v: l + SEP, t: corto(l), n: totLab[l] })), general, 'ir') + '</div>'
+        : v.tipo === 'lab' && eqs.length > 1
+            ? '<div><h2>Por equipo</h2><p class="nota" style="margin:-4px 0 4px">Toca un equipo para abrirlo.' + (eqs.length > 10 ? ' Los dem\u00e1s est\u00e1n en la lista de arriba.' : '') + '</p>' + lista(eqs.slice(0, 10).map(e => ({ v: e.lab + SEP + e.nombre, t: e.nombre, n: num(e.total) })), total, 'ir') + '</div>' : '';
+    h += otra ? '<div class="c">' + otra + ejec + '</div>' : ejec;
+
+    h += '<h2 id="empresas">Empresas' + (filtro ? ' de ' + esc(filtro) + ' <button type="button" class="limpiar" data-ej="' + esc(filtro) + '">Ver todas</button>' : '') + '</h2>'
+        + '<div class="tw"><table class="fichas"><thead><tr><th scope="col">Empresa' + (verEq ? ' y equipos' : '') + '</th><th scope="col">Proforma</th><th scope="col">Aceptada</th><th scope="col">Ejecutivo comercial</th><th scope="col" class="r">Equipos</th></tr></thead><tbody>'
+        + filas.map(d => '<tr><td>' + esc(d.e) + (verEq ? '<span class="cli" style="font-weight:400">' + listaEquipos(d.eqs) + '</span>' : '') + '</td><td data-h="Proforma">' + (d.p ? esc(d.p) : '\u2014') + '</td><td data-h="Aceptada">' + fecha(d.f)
+            + '</td><td data-h="Equipos" class="r mov"><b>' + fmtN(d.c) + '</b></td><td data-h="Ejecutivo comercial" class="ancho">' + esc(d.j) + '</td><td class="r esc"><b>' + fmtN(d.c) + '</b></td></tr>').join('')
+        + '<tr class="total"><td>' + (filtro ? 'Total de ' + esc(filtro) : 'Total') + '</td><td class="esc"></td><td class="esc"></td><td class="esc"></td><td data-h="Equipos" class="r">' + fmtN(tot) + '</td></tr></tbody></table></div>'
+        + '<p class="nota" style="margin-top:14px">Datos al ' + fecha(DATOS.report_date) + '. La cifra cambia a diario: sube con cada proforma aceptada y baja cuando el equipo ingresa y recibe su orden de trabajo.</p>';
+
+    const N = [[SEP, 'Todos', general, '']].concat(desc(totLab).map(l => [l + SEP, corto(l), totLab[l], l])), act = Math.max(0, N.findIndex(x => x[3] === v.lab));
+    const ir = (d, t, id) => '<button type="button" id="' + id + '"' + (N[act + d] ? ' data-ir="' + esc(N[act + d][0]) + '"' : ' disabled') + '>' + t + '</button>';
+    $('#app').innerHTML = '<nav aria-label="Laboratorios"><strong>Equipos previstos<small>' + fecha(DATOS.report_date) + '</small></strong>'
+        + N.map((x, i) => '<button type="button" class="lab' + (i === act ? ' on" aria-current="true' : '') + '" data-ir="' + esc(x[0]) + '"><span>' + esc(x[1]) + '</span><b>' + fmtN(x[2]) + '</b></button>').join('')
+        + '<button type="button" id="imp">Imprimir o guardar PDF</button></nav><main><section class="h">' + h + '</section></main>'
+        + '<div class="bar">' + ir(-1, 'Anterior', 'ant') + '<button type="button" id="ver">Laboratorios<small>' + (act + 1) + ' de ' + N.length + '</small></button>' + ir(1, 'Siguiente', 'sig') + '</div>'
+        + '<dialog id="hoja" aria-label="Laboratorios"><h2>Ir a un laboratorio</h2>' + N.map((x, i) => '<button type="button"' + (i === act ? ' class="on"' : '') + ' data-ir="' + esc(x[0]) + '">' + esc(x[1]) + ' (' + fmtN(x[2]) + ')</button>').join('') + '<button type="button" class="cerrar">Cerrar</button></dialog>';
+    document.title = v.titulo + ' - Desglose de previstos';
+    const n = $('nav'), l = $('nav .on');
+    if (n.scrollWidth > n.clientWidth) n.scrollLeft = l.offsetLeft - (n.clientWidth - l.offsetWidth) / 2;
+}
+
+document.addEventListener('change', e => { if (e.target.id === 'sel') elegir(e.target.value); });
+document.addEventListener('click', e => {
+    const b = e.target.closest('button'), hoja = $('#hoja');
+    if (e.target === hoja) return hoja.close();
+    if (!b) return;
+    if (b.id === 'imp') return print();
+    if (b.id === 'ver') return hoja.showModal();
+    if (b.classList.contains('cerrar')) return hoja.close();
+    if (b.dataset.ir !== undefined) return elegir(b.dataset.ir);
+    if (b.dataset.ej !== undefined) {                       // el mismo nombre otra vez quita el filtro
+        filtro = filtro === b.dataset.ej ? '' : b.dataset.ej;
+        const y = scrollY; pintar(); scrollTo({ top: y, behavior: 'instant' });
+        if (filtro) $('#empresas').scrollIntoView();
+    }
+});
+
+async function cargar() {
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return estado('El enlace no es v\u00e1lido. \u00c1brelo desde el Reporte Ejecutivo de KPIs.');
+    const url = SUPABASE_URL + '/storage/v1/object/public/' + SUPABASE_BUCKET + '/' + encodeURIComponent(token + '_previstos') + '.json';
+    try {
+        let r = await fetch(url);
+        if (!r.ok) { const a = await fetch(url.replace(SUPABASE_URL, SUPABASE_URL_ANTERIOR)).catch(() => null); if (a && a.ok) r = a; }
+        if (!r.ok) return estado(r.status === 404 || r.status === 400 ? 'El desglose de este reporte no est\u00e1 disponible.' : 'No se pudo cargar el desglose. Vuelve a intentarlo.');
+        const s = await r.json();
+        DATOS = s.data || s;
+        if (!DATOS || !DATOS.equipos || !DATOS.equipos.length) return estado('Sin equipos previstos en este reporte.');
+        elegir((params.get('lab') || '') + SEP + (params.get('equipo') || ''));
+    } catch (e) { console.error(e); estado('No se pudo abrir el desglose. Revisa tu conexi\u00f3n y vuelve a intentarlo.'); }
+}
+cargar();
+</script>
+</body>
+</html>
