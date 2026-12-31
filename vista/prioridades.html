@@ -111,8 +111,8 @@ nav{position:sticky;inset:0 auto auto 0;width:auto;flex-direction:row;padding:0}
 nav strong,nav button{display:none}
 nav a{white-space:nowrap;padding:14px}
 html{scroll-padding-top:62px}
-main{margin:0;padding:12px 12px 84px}
-.h{padding:22px 16px;margin-bottom:12px}
+main{margin:0;padding:0 0 72px}
+.h{padding:18px 14px;margin:0 0 8px;border-radius:0}
 h1{font-size:23px}
 .c{grid-template-columns:minmax(0,1fr)}
 .p{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -193,12 +193,12 @@ tr.alerta>td:first-child{box-shadow:inset 4px 0 0 var(--rojo)}
 .lista i{display:block;height:12px;background:#e6ebee}
 .lista i i{height:100%;background:var(--azul)}
 .lista b{text-align:right;font-variant-numeric:tabular-nums}
-.pie{margin:0;text-align:center;color:var(--sec);font-size:13px}
+.pie{margin:0;padding:4px 14px;text-align:center;color:var(--sec);font-size:13px}
 @media (max-width:980px){
 nav button.op{display:flex;flex:none;gap:7px;padding:14px;white-space:nowrap}
 .uno .bar{display:none}
-.uno main{padding-bottom:20px}
-.h:last-of-type{min-height:calc(100vh - 170px)}
+.uno main{padding-bottom:0}
+.h:last-of-type{min-height:calc(100vh - 150px)}
 .p>button{padding:11px 10px 9px}
 }
 @media (max-width:640px){
@@ -254,6 +254,7 @@ body.rechazo{--azul:#a8321f;--marca:#5c2016;--claro:#fbe9e5}
 .tabla .mot.corta{-webkit-line-clamp:1}
 .ets{display:flex;gap:6px;flex-wrap:wrap}
 .alarma{margin:14px 0 0;padding:10px 14px;border-left:4px solid var(--rojo);background:#fbe6e2;color:#7c2114}
+.ch{display:none}
 .cta{font-size:14px;font-weight:400;color:var(--sec);margin-left:6px}
 .p.f small{display:block}
 nav .op em,#hoja em{padding:0 7px;border-radius:9px;background:#c2402b;color:#fff;font-style:normal;font-size:12.5px;font-weight:600;line-height:20px;white-space:nowrap;align-self:center}
@@ -267,7 +268,7 @@ nav .op b{min-width:16px;text-align:right}
 .leyenda summary{padding:10px 0;font-weight:600;color:var(--azul);cursor:pointer}
 .leyenda p{margin:0 0 8px}
 @media (max-width:980px){.barra{top:50px}}
-@media (max-width:640px){.barra input{font-size:16px}.p.f>button{padding:8px 10px 6px}.p.f strong{font-size:23px}.p.f small{font-size:12.5px}.sub{margin-bottom:12px}h2{margin-top:18px}.cta{display:block;margin:0}}
+@media (max-width:640px){.barra input{font-size:16px}.lg{display:none}.ch{display:inline}.p.f{grid-template-columns:repeat(var(--n),minmax(0,1fr))}.p.f>button{padding:7px 6px 5px}.p.f .t{font-size:13px}.p.f strong{font-size:22px;line-height:1.2}.p.f small{font-size:12px}.sub{margin-bottom:10px;font-size:13.5px;line-height:1.4}.alarma{margin:10px -14px 0;padding:8px 14px;font-size:14px;line-height:1.4}h2{margin:14px 0 4px}.res{margin:0 0 8px;font-size:13.5px}.barra{margin:0 -14px;padding:8px 14px}.grid{margin:0 -14px;gap:8px;background:var(--fondo)}.sol{border-width:3px 0 0;border-radius:0;background:#fff}}
 @media print{.barra{display:none}.tabla th{position:static}.sol{break-inside:avoid}}
 </style>
 </head>
@@ -391,8 +392,10 @@ const rechazo = () => D.decision === 'rechazado';
 const fuera = x => rechazo() && x.lote;                       // lo rechazado en este lote no es trabajo por atender
 const vencida = x => !x.ya && (x.compromiso_iso ? urgencia(x) === 'vencida' : !!x.vencida);
 const abierta = x => !x.ya && !fuera(x);
-// Un pendiente sin laboratorio identificado se muestra en todos: es preferible repetirlo a que nadie lo vea.
-const enLab = x => !est.lab || !x.labs.length || x.labs.includes(est.lab);
+// Cada laboratorio ve SOLO lo suyo. Lo que llega sin laboratorio tiene su propia opcion en el menu, para que no se pierda.
+const SIN = 'Sin laboratorio';
+const delLab = (x, l) => !l || (l === SIN ? !x.labs.length : x.labs.includes(l));
+const enLab = x => delLab(x, est.lab);
 const FILTROS = { todas: () => true, vencidas: vencida, nuevas: x => x.lote, anteriores: x => !x.lote };
 const estadoFirma = () => TODO.map(urgencia).join();
 
@@ -400,17 +403,17 @@ function render() {
     firma = estadoFirma();
     document.body.classList.toggle('rechazo', rechazo());
     const titulo = 'Prioridades ' + (rechazo() ? 'rechazadas' : 'aprobadas'), A = TODO.filter(abierta), F = A.filter(enLab);
-    const labs = [...new Set(TODO.flatMap(x => x.labs))].sort((a, b) => a.localeCompare(b, 'es')), N = [''].concat(labs.length > 1 ? labs : []);
-    const de = l => A.filter(x => !l || !x.labs.length || x.labs.includes(l));
+    const labs = [...new Set(TODO.flatMap(x => x.labs))].sort((a, b) => a.localeCompare(b, 'es')).concat(TODO.some(x => !x.labs.length) ? [SIN] : []), N = [''].concat(labs.length > 1 ? labs : []);
+    const de = l => A.filter(x => delLab(x, l));
     const c = (k, t, l, cls) => boton('data-filtro', k, t, l.length, est.filtro === k, l.length ? cls : '').replace('</strong>', '</strong><small>' + plural(suma(l), 'equipo') + '</small>');
-    const V = F.filter(vencida), vieja = V[0], sinLab = F.filter(x => !x.labs.length).length;
+    const V = F.filter(vencida), vieja = V[0], sinLab = est.lab ? 0 : F.filter(x => !x.labs.length).length;
     montar({ nombre: titulo, que: 'Laboratorios', act: Math.max(0, N.indexOf(est.lab)), ir: i => { est.lab = N[i]; render(); },
         items: N.map(l => ({ t: l || 'Todos', n: de(l).length, alerta: de(l).filter(vencida).length })),
         html: '<section class="h"><h1>' + titulo + (est.lab ? ' \u00b7 ' + esc(est.lab) : '') + '</h1><p class="sub">' + esc(D.aprobado_por) + (rechazo() ? ' rechaz\u00f3' : ' aprob\u00f3') + ' este lote \u00b7 Situaci\u00f3n al ' + esc(generado()) + '</p>'
             + (rechazo() && D.motivo_rechazo ? '<p class="rech"><b>Motivo del rechazo:</b> ' + esc(D.motivo_rechazo) + '</p>' : '')
-            + '<div class="p f" style="--n:' + (rechazo() ? 2 : 4) + '">' + c('todas', 'Por atender', F) + c('vencidas', 'Vencidas', V, 'no') + (rechazo() ? '' : c('nuevas', 'Nuevas de este lote', F.filter(x => x.lote)) + c('anteriores', 'De lotes anteriores', F.filter(x => !x.lote))) + '</div>'
+            + '<div class="p f" style="--n:' + (rechazo() ? 2 : 4) + '">' + c('todas', 'Por atender', F) + c('vencidas', 'Vencidas', V, 'no') + (rechazo() ? '' : c('nuevas', 'Nuevas<span class="lg"> de este lote</span>', F.filter(x => x.lote)) + c('anteriores', '<span class="lg">De lotes a</span><span class="ch">A</span>nteriores', F.filter(x => !x.lote))) + '</div>'
             + (vieja ? '<p class="alarma"><b>' + plural(V.length, 'solicitud vencida', 'solicitudes vencidas') + '.</b> La m\u00e1s atrasada es la OT ' + esc(vieja.ot) + (vieja.compromiso_iso ? ', ' + restante(vieja.compromiso_iso).txt : '') + '.</p>' : '')
-            + (sinLab && labs.length > 1 ? '<p class="nota">' + plural(sinLab, 'solicitud no indica', 'solicitudes no indican') + ' laboratorio' + (est.lab ? ': confirma si ' + (sinLab === 1 ? 'es' : 'son') + ' de ' + esc(est.lab) : ' y aparece' + (sinLab === 1 ? '' : 'n') + ' en todos') + '.</p>' : '')
+            + (sinLab && labs.length > 1 ? '<p class="nota">' + plural(sinLab, 'solicitud no indica', 'solicitudes no indican') + ' laboratorio: ' + (sinLab === 1 ? 'est\u00e1' : 'est\u00e1n') + ' en la opci\u00f3n "' + SIN + '" del men\u00fa.</p>' : '')
             + '<div class="barra" id="barra"><input id="q" type="search" aria-label="Buscar" placeholder="Buscar OT, empresa, equipo o ejecutivo" value="' + esc(est.q) + '">'
             + '<div class="vista" role="group" aria-label="C\u00f3mo ver las solicitudes">' + [['tarjetas', 'Tarjetas'], ['tabla', 'Tabla']].map(v => '<button type="button" data-vista="' + v[0] + '" aria-pressed="' + (est.vista === v[0]) + '">' + v[1] + '</button>').join('') + '</div></div><div id="cuerpo"></div>'
             + '<details class="leyenda"><summary>\u00bfQu\u00e9 significa cada dato?</summary><p><b>Situaci\u00f3n al:</b> momento en que se gener\u00f3 el reporte. Lo que se calibre despu\u00e9s sigue apareciendo aqu\u00ed hasta el pr\u00f3ximo reporte.</p>'
